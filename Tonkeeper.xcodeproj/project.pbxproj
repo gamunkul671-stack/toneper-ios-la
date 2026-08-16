@@ -754,11 +754,7 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
-				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/Tonkeeper/GoogleService-Info.plist",
-				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/TonkeeperDev/GoogleService-Info.plist",
-				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/TonkeeperUK/GoogleService-Info.plist",
-				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/TonkeeperXDebug/GoogleService-Info.plist",
-				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/TonkeeperXRelease/GoogleService-Info.plist",
+				"$(SRCROOT)/Tonkeeper/Resources/Firebase/Tonkeeper/GoogleService-Info.plist",
 			);
 			name = "Firebase plist";
 			outputFileListPaths = (
@@ -768,7 +764,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nFIREBASE_ROOT=\"${SRCROOT}/Tonkeeper/Resources/Firebase\"\nFOLDER=\"Tonkeeper\"\ncase \"${CONFIGURATION}\" in\n  TonkeeperDevDebug|TonkeeperDevRelease) FOLDER=\"TonkeeperDev\" ;;\n  TonkeeperXDebug) FOLDER=\"TonkeeperXDebug\" ;;\n  TonkeeperXRelease) FOLDER=\"TonkeeperXRelease\" ;;\n  TonkeeperUKDebug|TonkeeperUKRelease) FOLDER=\"TonkeeperUK\" ;;\nesac\nSOURCE=\"${FIREBASE_ROOT}/${FOLDER}/GoogleService-Info.plist\"\nDEFAULT=\"${FIREBASE_ROOT}/Tonkeeper/GoogleService-Info.plist\"\nif [ ! -f \"${SOURCE}\" ]; then SOURCE=\"${DEFAULT}\"; fi\nif [ ! -f \"${SOURCE}\" ]; then echo \"Firebase plist not found: ${SOURCE}\" >&2; exit 1; fi\nmkdir -p \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\ncp \"${SOURCE}\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\n";
+			shellScript = "set -e\ncp \"${SRCROOT}/Tonkeeper/Resources/Firebase/Tonkeeper/GoogleService-Info.plist\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

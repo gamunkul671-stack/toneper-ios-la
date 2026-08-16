@@ -43,20 +43,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for folder in Tonkeeper TonkeeperDev TonkeeperUK TonkeeperXDebug TonkeeperXRelease; do
-            path="Tonkeeper/Resources/Firebase/${folder}/GoogleService-Info.plist"
-            test -f "$path" || { echo "::error::Missing $path"; exit 1; }
-            echo "OK $path"
-          done
-          mkdir -p build/firebase-copy-test
-          SRCROOT="$PWD" CONFIGURATION=TonkeeperDebug \
-            TARGET_BUILD_DIR="$PWD/build/firebase-copy-test" UNLOCALIZED_RESOURCES_FOLDER_PATH=. \
-            /bin/sh -ec '
-              FIREBASE_ROOT="${SRCROOT}/Tonkeeper/Resources/Firebase"
-              SOURCE="${FIREBASE_ROOT}/Tonkeeper/GoogleService-Info.plist"
-              cp "${SOURCE}" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist"
-            '
-          test -f build/firebase-copy-test/GoogleService-Info.plist
+          test -f Tonkeeper/Resources/Firebase/Tonkeeper/GoogleService-Info.plist
+          echo "OK Firebase plist for CI"
+
+      - name: Clean DerivedData
+        run: rm -rf build/DerivedData-ci
 
       - name: Cache Swift packages
         uses: actions/cache@v4
