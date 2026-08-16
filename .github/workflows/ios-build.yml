@@ -6,35 +6,92 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  DERIVED_DATA: build/DerivedData-ci
+  CLONED_SOURCE_PACKAGES_DIR: build/SourcePackages
+
 jobs:
   build:
-    runs-on: macos-latest
-    timeout-minutes: 60
+    # Swift 6.2 needs Xcode 26; macos-latest is often too old.
+    runs-on: macos-26
+    timeout-minutes: 90
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Show Xcode
-        run: xcodebuild -version
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          for candidate in \
+            /Applications/Xcode_26.3.app/Contents/Developer \
+            /Applications/Xcode_26.2.app/Contents/Developer \
+            /Applications/Xcode_26.1.app/Contents/Developer \
+            /Applications/Xcode_26.0.app/Contents/Developer; do
+            if [[ -d "$candidate" ]]; then
+              echo "DEVELOPER_DIR=$candidate" >> "$GITHUB_ENV"
+              export DEVELOPER_DIR="$candidate"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          echo "::warning::Xcode 26 not found, using default image Xcode"
+          xcodebuild -version
+
+      - name: Firebase plist stubs for CI
+        shell: bash
+        run: bash scripts/ci/create_firebase_stubs.sh
 
       - name: Resolve Swift packages
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          mkdir -p "$CLONED_SOURCE_PACKAGES_DIR" build/swiftpm-cache build/swiftpm-config build/clang-module-cache
           xcodebuild \
+            -scmProvider system \
             -resolvePackageDependencies \
             -onlyUsePackageVersionsFromResolvedFile \
+            -skipPackageUpdates \
             -project Tonkeeper.xcodeproj \
-            -scheme Tonkeeper
+            -scheme Tonkeeper \
+            -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR"
 
       - name: Build (iOS Simulator)
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          mkdir -p "$DERIVED_DATA"
+          set +e
           xcodebuild \
+            -scmProvider system \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
             -project Tonkeeper.xcodeproj \
             -scheme Tonkeeper \
             -configuration TonkeeperDebug \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/DerivedData \
+            -derivedDataPath "$DERIVED_DATA" \
+            -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR" \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            build 2>&1 | tee build/xcodebuild.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error::xcodebuild failed with exit code $status"
+            echo "---- last 120 lines ----"
+            tail -n 120 build/xcodebuild.log
+            exit "$status"
+          fi
+
+      - name: Upload xcodebuild log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
