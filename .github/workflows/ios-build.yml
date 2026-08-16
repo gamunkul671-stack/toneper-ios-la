@@ -39,9 +39,21 @@ jobs:
           echo "::warning::Xcode 26 not found, using default image Xcode"
           xcodebuild -version
 
-      - name: Firebase plist stubs for CI
+      - name: Verify Firebase CI plists
         shell: bash
-        run: bash scripts/ci/create_firebase_stubs.sh
+        run: |
+          set -euo pipefail
+          for folder in Tonkeeper TonkeeperDev TonkeeperUK TonkeeperXDebug TonkeeperXRelease; do
+            path="Tonkeeper/Resources/Firebase/${folder}/GoogleService-Info.plist"
+            if [[ ! -f "$path" ]]; then
+              echo "::error::Missing $path"
+              exit 1
+            fi
+            echo "OK $path"
+          done
+          if command -v perl >/dev/null 2>&1; then
+            perl -pi -e 's/\r$//' scripts/firebase/copy_google_service_info.sh scripts/ci/create_firebase_stubs.sh 2>/dev/null || true
+          fi
 
       - name: Cache Swift packages
         uses: actions/cache@v4

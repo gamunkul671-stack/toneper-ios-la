@@ -35,8 +35,10 @@ DerivedData/
 *.dSYM.zip
 *.dSYM
 
-## Firebase config
-Tonkeeper/Resources/Firebase/
+## Firebase config (real secrets stay local; CI stub plists are tracked)
+Tonkeeper/Resources/Firebase/**
+!Tonkeeper/Resources/Firebase/**/
+!Tonkeeper/Resources/Firebase/**/GoogleService-Info.plist
 
 ## Generated dev plist (from Info.plist)
 Tonkeeper/Resources/Info-Dev.plist
