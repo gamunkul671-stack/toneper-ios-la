@@ -12,9 +12,8 @@ env:
 
 jobs:
   build:
-    # Swift 6.2 needs Xcode 26; macos-latest is often too old.
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
@@ -25,6 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           for candidate in \
+            /Applications/Xcode_26.6.app/Contents/Developer \
             /Applications/Xcode_26.3.app/Contents/Developer \
             /Applications/Xcode_26.2.app/Contents/Developer \
             /Applications/Xcode_26.1.app/Contents/Developer \
@@ -42,6 +42,16 @@ jobs:
       - name: Firebase plist stubs for CI
         shell: bash
         run: bash scripts/ci/create_firebase_stubs.sh
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.CLONED_SOURCE_PACKAGES_DIR }}
+            build/swiftpm-cache
+          key: spm-${{ runner.os }}-${{ hashFiles('Tonkeeper.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
 
       - name: Resolve Swift packages
         shell: bash
@@ -65,7 +75,7 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
-          mkdir -p "$DERIVED_DATA"
+          mkdir -p build "$DERIVED_DATA"
           set +e
           xcodebuild \
             -scmProvider system \
@@ -78,19 +88,23 @@ jobs:
             -derivedDataPath "$DERIVED_DATA" \
             -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR" \
             CODE_SIGNING_ALLOWED=NO \
+            ONLY_ACTIVE_ARCH=YES \
             build 2>&1 | tee build/xcodebuild.log
           status=${PIPESTATUS[0]}
           set -e
           if [[ "$status" -ne 0 ]]; then
             echo "::error::xcodebuild failed with exit code $status"
-            echo "---- last 120 lines ----"
-            tail -n 120 build/xcodebuild.log
+            echo "---- errors (grep) ----"
+            grep -E 'error:|fatal error:|BUILD FAILED' build/xcodebuild.log | tail -n 40 || true
+            echo "---- last 80 lines ----"
+            tail -n 80 build/xcodebuild.log
             exit "$status"
           fi
+          echo "Build succeeded"
 
       - name: Upload xcodebuild log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: xcodebuild-log
           path: build/xcodebuild.log
