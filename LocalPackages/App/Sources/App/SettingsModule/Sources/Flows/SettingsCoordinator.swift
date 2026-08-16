@@ -480,10 +480,11 @@ private extension SettingsCoordinator {
         }
 
         configuration.didTapClearBalances = { [weak self] in
+            guard let self else { return }
             demoLarpService.clearDemoTokenBalances(walletId: walletId)
-            keeperCoreMainAssembly.loadersAssembly.balanceLoader.loadWalletBalance(wallet: wallet)
+            self.keeperCoreMainAssembly.loadersAssembly.balanceLoader.loadWalletBalance(wallet: self.wallet)
             ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Demo balances cleared"))
-            self?.router.pop(animated: true)
+            self.router.pop(animated: true)
         }
 
         configuration.didTapClearKey = { [weak self] in
