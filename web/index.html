@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Tonkeeper</title>
+  <meta name="application-name" content="Tonkeeper" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tonkeeper" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#10161F" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/generated/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/generated/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/app.css?v=7" />
+  <link rel="stylesheet" href="/css/apple-emoji.css?v=2" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="/js/pwa-install.js" defer></script>
+  <script src="/js/screens.js?v=3" defer></script>
+  <script src="/js/larp.js?v=1" defer></script>
+  <script src="/js/tab-screens.js" defer></script>
+  <script src="/js/wallet-customize-data.js?v=1" defer></script>
+  <script src="/js/wallet-customize.js?v=1" defer></script>
+  <script src="/js/market-data.js?v=6" defer></script>
+  <script src="/js/chart-data.js?v=4" defer></script>
+  <script src="/js/app.js?v=9" defer></script>
+</head>
+<body>
+  <div class="app">
+    <main class="views" id="views">
+
+      <!-- TAB: Wallet -->
+      <section class="view view-active" id="view-wallet" data-tab="wallet">
+        <header class="top-bar">
+          <button class="icon-btn" type="button" aria-label="Scan" data-action="scan">
+            <img src="/generated/icons/scan.secondary.png" alt="" width="28" height="28" />
+          </button>
+          <button class="wallet-picker" type="button" data-action="wallet-picker">
+            <span class="wallet-name-label">Wallet</span>
+            <img src="/generated/icons/ui/chevron-down.secondary.png" alt="" width="12" height="12" class="picker-chevron" />
+          </button>
+          <div class="top-actions">
+            <button class="icon-btn" type="button" aria-label="History" data-action="history-top">
+              <img src="/generated/icons/history.secondary.png" alt="" width="28" height="28" />
+            </button>
+            <button class="icon-btn" type="button" aria-label="Settings" data-action="settings">
+              <img src="/generated/icons/settings.secondary.png" alt="" width="28" height="28" />
+            </button>
+          </div>
+        </header>
+
+        <section class="balance-section">
+          <div class="balance-row">
+            <h1 class="balance-amount" id="balanceAmount">—</h1>
+            <button class="battery-btn" type="button" aria-label="Battery" data-action="battery">
+              <img class="battery-glyph" src="/user-assets/icons/battery.svg" alt="" width="24" height="40" />
+            </button>
+          </div>
+          <p class="balance-address">
+            <span>UQCR…DSpU</span>
+            <span class="tk-badge-w5">W5</span>
+          </p>
+        </section>
+
+        <section class="action-buttons">
+          <button class="action-btn" type="button" data-action="send">
+            <span class="circle"><img src="/generated/icons/send.primary.png" alt="" width="28" height="28" /></span>
+            <span>Send</span>
+          </button>
+          <button class="action-btn" type="button" data-action="receive">
+            <span class="circle"><img src="/generated/icons/receive.primary.png" alt="" width="28" height="28" /></span>
+            <span>Add Funds</span>
+          </button>
+          <button class="action-btn" type="button" data-action="swap">
+            <span class="circle"><img src="/generated/icons/swap.primary.png" alt="" width="28" height="28" /></span>
+            <span>Swap</span>
+          </button>
+          <button class="action-btn" type="button" data-action="stake">
+            <span class="circle"><img src="/generated/icons/stake.primary.png" alt="" width="28" height="28" /></span>
+            <span>Stake</span>
+          </button>
+        </section>
+
+        <div class="section-header crypto-header">
+          <button class="crypto-title-btn" type="button" data-action="crypto-tab">
+            <span>Crypto</span>
+            <span class="tk-accessory chevron small" aria-hidden="true"></span>
+          </button>
+          <button class="manage-btn" type="button" data-action="manage">
+            <span>Manage</span>
+            <img src="/generated/icons/ui/sliders.secondary.png" alt="" width="16" height="16" />
+          </button>
+        </div>
+
+        <div class="token-list">
+          <article class="token-row" data-action="token-ton" role="button" tabindex="0">
+            <img class="token-image" src="/user-assets/crypto/GRAM.svg" alt="GRAM" width="44" height="44" />
+            <div class="token-main">
+              <div class="token-name">GRAM (prev. TON) <span class="tk-tag apy">11.89% APY</span></div>
+              <div class="token-sub"><span class="price" id="gramTokenPrice">—</span> <span class="change" id="gramTokenChange"></span></div>
+            </div>
+            <div class="token-value">
+              <div class="amount" id="gramTokenAmount">—</div>
+              <div class="fiat" id="gramTokenFiat">—</div>
+            </div>
+          </article>
+          <article class="token-row" data-action="token-usdt" role="button" tabindex="0">
+            <img class="token-image" src="/generated/crypto/USDT.png" alt="USDT" width="44" height="44" />
+            <div class="token-main">
+              <div class="token-name">USDT <span class="tk-tag chain">TON</span></div>
+              <div class="token-sub"><span class="price" id="usdtTokenPrice">—</span> <span class="change" id="usdtTokenChange"></span></div>
+            </div>
+            <div class="token-value">
+              <div class="amount" id="usdtTokenAmount">0</div>
+              <div class="fiat" id="usdtTokenFiat">—</div>
+            </div>
+          </article>
+          <article class="token-row token-row-usde" data-action="token-usde" role="button" tabindex="0">
+            <img class="token-image token-usde-icon" src="https://asset-metadata-service-production.s3.amazonaws.com/asset_icons/31950d69239bf5463aeb3639660050e8cc2e54bc56c1b6d229301a41c5ded481.png" referrerpolicy="no-referrer" alt="USDe" width="44" height="44" />
+            <div class="token-main">
+              <div class="token-name">USDe</div>
+              <div class="token-sub"><span class="price">$1.00</span> <span class="change positive">+ 0.01%</span></div>
+            </div>
+            <button class="token-open-btn" type="button" data-action="token-usde">Open</button>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB: Trade -->
+      <section class="view" id="view-trade" data-tab="trade">
+        <div class="tab-search">
+          <img src="/generated/icons/ui/magnifying-glass.secondary.png" alt="" width="20" height="20" class="search-icon" />
+          <input type="search" placeholder="Search by ticker or name" aria-label="Search assets" />
+        </div>
+        <div class="trade-scroll" id="trade-shelves"></div>
+      </section>
+
+      <!-- TAB: Browser -->
+      <section class="view" id="view-browser" data-tab="browser">
+        <div class="segmented browser-segments" role="tablist">
+          <button class="segmented-item active" type="button" data-browser-tab="explore">Explore</button>
+          <button class="segmented-item" type="button" data-browser-tab="connected">Connected</button>
+        </div>
+        <div class="browser-explore" id="browser-explore">
+          <div class="browser-explore-scroll" id="browser-explore-content"></div>
+        </div>
+        <div class="browser-connected hidden" id="browser-connected">
+          <div class="placeholder-center compact">
+            <p class="placeholder-title">Connected apps will be shown here</p>
+            <p class="placeholder-sub">Explore apps and services in Tonkeeper browser.</p>
+          </div>
+        </div>
+        <div class="browser-search-bar">
+          <img src="/generated/icons/ui/magnifying-glass.secondary.png" alt="" width="20" height="20" />
+          <input type="search" placeholder="Search or enter address" aria-label="Browser search" />
+        </div>
+      </section>
+
+      <!-- TAB: Collectibles -->
+      <section class="view" id="view-collectibles" data-tab="collectibles">
+        <header class="tab-nav">
+          <h1 class="tab-nav-title">Collectibles</h1>
+        </header>
+        <div class="collectibles-empty">
+          <p>Your collectibles<br>will be shown here</p>
+        </div>
+      </section>
+
+      <!-- STACK: History (from top bar) -->
+      <section class="view view-stack" id="view-history" data-stack="true">
+        <header class="stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back" aria-label="Back">
+            <img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" />
+          </button>
+          <span>History</span>
+          <span class="stack-spacer"></span>
+        </header>
+        <div class="segmented history-segments" role="tablist">
+          <button class="segmented-item active" type="button" data-history-tab="all">All</button>
+          <button class="segmented-item" type="button" data-history-tab="sent">Sent</button>
+          <button class="segmented-item" type="button" data-history-tab="received">Received</button>
+          <button class="segmented-item" type="button" data-history-tab="spam">Spam</button>
+        </div>
+        <div class="placeholder-center">
+          <p class="placeholder-title">Your history<br>will be shown here</p>
+          <p class="placeholder-sub">Make your first transaction!</p>
+          <button class="tk-pill-btn primary" type="button" data-action="receive">Add Funds</button>
+        </div>
+      </section>
+
+      <!-- STACK: Settings -->
+      <section class="view view-stack" id="view-settings" data-stack="true">
+        <header class="stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back" aria-label="Back">
+            <img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" />
+          </button>
+          <span>Settings</span>
+          <span class="stack-spacer"></span>
+        </header>
+        <div class="settings-scroll">
+          <div id="settings-sections"></div>
+          <footer class="settings-footer" id="settings-footer"></footer>
+        </div>
+      </section>
+
+      <!-- STACK: Currency -->
+      <section class="view view-stack" id="view-settings-currency" data-stack="true">
+        <header class="stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back" aria-label="Back">
+            <img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" />
+          </button>
+          <span>Primary currency</span>
+          <span class="stack-spacer"></span>
+        </header>
+        <div class="currency-list" id="currency-list"></div>
+      </section>
+
+      <!-- STACK: Local LARP balance -->
+      <section class="view view-stack" id="view-settings-larp" data-stack="true">
+        <header class="stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back" aria-label="Back">
+            <img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" />
+          </button>
+          <span>LARP</span>
+          <span class="stack-spacer"></span>
+        </header>
+        <div class="larp-scroll">
+          <section class="larp-balance-card">
+            <img src="/user-assets/crypto/GRAM.svg" alt="" width="64" height="64" />
+            <span>Local GRAM balance</span>
+            <strong id="larpBalanceAmount">0 GRAM</strong>
+            <small id="larpBalanceFiat">—</small>
+          </section>
+
+          <div class="larp-notice">
+            <b>LARP mode</b>
+            <span>This balance is stored only in this browser. It does not create on-chain GRAM.</span>
+          </div>
+
+          <label class="larp-amount-field" for="larpAmountInput">
+            <span>Amount to issue</span>
+            <div>
+              <input id="larpAmountInput" type="number" min="0" max="1000000000000" step="any" inputmode="decimal" placeholder="0" />
+              <b>GRAM</b>
+            </div>
+          </label>
+
+          <div class="larp-quick-amounts" aria-label="Quick amounts">
+            <button type="button" data-larp-amount="10">10</button>
+            <button type="button" data-larp-amount="100">100</button>
+            <button type="button" data-larp-amount="1000">1K</button>
+            <button type="button" data-larp-amount="10000">10K</button>
+          </div>
+
+          <button class="primary-block-btn larp-issue-btn" type="button" id="larpIssueBtn">Issue GRAM</button>
+          <button class="larp-reset-btn" type="button" id="larpResetBtn">Reset LARP balance</button>
+          <p class="larp-result" id="larpResult" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- STACK: Send form -->
+      <section class="view view-stack" id="view-send-form" data-stack="true">
+        <header class="modal-header-bar">
+          <span>Send</span>
+          <button class="modal-close" type="button" data-action="back" aria-label="Close">
+            <img src="/generated/icons/ui/xmark.white.png" alt="" width="28" height="28" />
+          </button>
+        </header>
+        <div class="form-body">
+          <div class="form-field focused">
+            <label>Address or name</label>
+            <div class="field-row">
+              <input id="sendAddressInput" type="text" placeholder="Address or name" />
+              <button class="field-chip" type="button" id="pasteAddressBtn">Paste</button>
+              <button class="field-icon-btn" type="button" data-action="scan">
+                <img src="/generated/icons/ui/qr-code.blue.png" alt="" width="28" height="28" />
+              </button>
+            </div>
+          </div>
+          <div class="form-field">
+            <label>Amount</label>
+            <div class="field-row">
+              <input id="sendAmountInput" type="text" placeholder="Amount" />
+              <button class="token-chip" type="button">
+                <img src="/user-assets/crypto/GRAM.svg" alt="" width="20" height="20" />
+                GRAM
+                <img src="/generated/icons/ui/chevron-down.secondary.png" alt="" width="12" height="12" />
+              </button>
+            </div>
+            <div class="field-meta">
+              <span>0 USD</span>
+              <span>Remaining 0.668 GRAM <button class="link-btn" type="button" id="maxAmountBtn">MAX</button></span>
+            </div>
+          </div>
+          <div class="form-field">
+            <label>Comment</label>
+            <div class="field-row">
+              <input type="text" placeholder="Comment" />
+              <button class="field-chip" type="button">Paste</button>
+            </div>
+          </div>
+          <button class="primary-block-btn" type="button">Continue</button>
+        </div>
+      </section>
+
+      <!-- STACK: Receive address -->
+      <section class="view view-stack" id="view-receive-address" data-stack="true">
+        <header class="modal-header-bar compact">
+          <button class="modal-close left" type="button" data-action="back" aria-label="Close">
+            <img src="/generated/icons/ui/chevron-down.white.png" alt="" width="16" height="16" />
+          </button>
+          <div class="segmented inline-segmented">
+            <button class="segmented-item active" type="button" data-receive-network="TON">TON</button>
+            <button class="segmented-item" type="button" data-receive-network="TRC20">TRC20</button>
+          </div>
+          <span class="stack-spacer"></span>
+        </header>
+        <div class="receive-body">
+          <h2>Your address</h2>
+          <p class="receive-hint" id="receive-hint">Send only Gram (prev. Toncoin) and tokens in TON network to this address, or you might lose your funds.</p>
+          <div class="qr-card">
+            <div id="qrCode"></div>
+            <p class="qr-address" id="qrAddressText">UQCRj3NEgSM_vvye0wJ1JSKKwuw9cfFHq63qq5G1sTSYDSpU</p>
+          </div>
+          <div class="receive-actions">
+            <button class="receive-copy-btn" type="button" id="copyAddressBtn">
+              <img src="/generated/icons/ui/copy.white.png" alt="" width="20" height="20" />
+              Copy
+            </button>
+            <button class="receive-share-btn" type="button" id="shareAddressBtn" aria-label="Share">
+              <img src="/generated/icons/ui/share.white.png" alt="" width="20" height="20" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Other stack screens -->
+      <section class="view view-stack" id="view-scan" data-stack="true">
+        <header class="stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button>
+          <span>Scan QR</span><span class="stack-spacer"></span>
+        </header>
+        <div class="scan-frame">Point camera at QR code</div>
+      </section>
+
+      <section class="view view-stack" id="view-swap" data-stack="true">
+        <header class="stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button>
+          <span>Swap</span><span class="stack-spacer"></span>
+        </header>
+        <div class="swap-box">GRAM ⇄ USDT</div>
+      </section>
+
+      <section class="view view-stack" id="view-stake" data-stack="true">
+        <header class="stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button>
+          <span>Stake</span><span class="stack-spacer"></span>
+        </header>
+        <div class="placeholder-center"><p class="placeholder-sub">Staking pools</p></div>
+      </section>
+
+      <section class="view view-stack" id="view-manage" data-stack="true">
+        <header class="stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button>
+          <span>Manage</span><span class="stack-spacer"></span>
+        </header>
+        <div class="tk-section flat-section">
+          <button class="tk-row" type="button"><img class="token-mini" src="/user-assets/crypto/GRAM.svg" alt="" width="44" height="44" /><div class="tk-row-body"><div class="tk-title">GRAM (prev. TON)</div></div></button>
+          <button class="tk-row" type="button"><img class="token-mini" src="/generated/crypto/USDT.png" alt="" width="44" height="44" /><div class="tk-row-body"><div class="tk-title">USDT</div></div></button>
+        </div>
+      </section>
+
+      <section class="view view-stack" id="view-token-ton" data-stack="true">
+        <header class="stack-bar asset-stack-bar">
+          <button class="nav-circle-btn" type="button" data-action="back" aria-label="Back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button>
+          <span>Gram (prev. Toncoin)</span>
+          <button class="nav-circle-btn asset-more" type="button" aria-label="More">•••</button>
+        </header>
+        <div class="gram-detail-scroll">
+          <section class="gram-hero">
+            <img src="/user-assets/crypto/GRAM.svg" alt="" width="76" height="76" />
+            <span class="gram-apy">↗ Earn 11.88% APY</span>
+            <h1 id="gramDetailPrice">—</h1>
+            <p id="gramDetailChange"><b>—</b><span id="gramDetailChangeAbs"></span><span id="gramDetailChangePeriod">Last day</span></p>
+          </section>
+          <section class="gram-chart-wrap" aria-label="GRAM price chart">
+            <svg class="gram-chart" id="gramChart" viewBox="0 0 430 290" preserveAspectRatio="none" role="img" aria-label="GRAM price">
+              <defs><linearGradient id="gramFill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#45aef5" stop-opacity=".25"/><stop offset="1" stop-color="#45aef5" stop-opacity="0"/></linearGradient></defs>
+              <path id="gramChartArea" fill="url(#gramFill)"/>
+              <path id="gramChartLine" fill="none" stroke="#45aef5" stroke-width="2.5"/>
+            </svg>
+            <div class="gram-chart-crosshair" id="gramChartCrosshair" hidden></div>
+            <div class="gram-chart-touch" id="gramChartTouch" aria-hidden="true"></div>
+            <span class="chart-max" id="chartMax">—</span><span class="chart-min" id="chartMin">—</span>
+          </section>
+          <nav class="chart-periods" aria-label="Chart period">
+            <button type="button" data-period="H">H</button>
+            <button type="button" class="active" data-period="D">D</button>
+            <button type="button" data-period="W">W</button>
+            <button type="button" data-period="M">M</button>
+            <button type="button" data-period="6M">6M</button>
+            <button type="button" data-period="Y">Y</button>
+          </nav>
+          <section class="gram-section"><h2>Your balance</h2><div class="gram-balance-card"><img src="/user-assets/crypto/GRAM.svg" alt="" width="56" height="56"><span><b id="gramBalanceAmount">0 GRAM</b><small id="gramBalanceFiat">—</small></span></div></section>
+          <section class="gram-section transaction-title"><h2>Transaction history</h2><button type="button">See all</button></section>
+        </div>
+        <footer class="gram-actions"><button type="button">Buy</button><button type="button">Sell</button><button class="more" type="button">•••</button></footer>
+      </section>
+
+      <section class="view view-stack" id="view-token-usdt" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>USDT</span><span class="stack-spacer"></span></header>
+        <div class="token-detail-body"><div class="balance-amount sm">0 USDT</div><div class="balance-status">$0.00</div></div>
+      </section>
+
+      <section class="view view-stack" id="view-token-usde" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>USDe</span><span class="stack-spacer"></span></header>
+        <div class="token-detail-body"><p class="placeholder-sub">About USDe — Ethena synthetic dollar on TON.</p><button class="primary-block-btn" type="button">Open</button></div>
+      </section>
+
+      <section class="view view-stack" id="view-collectibles-settings" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Purchases</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><p class="placeholder-sub">Visible · Hidden · Spam</p></div>
+      </section>
+
+      <section class="view view-stack" id="view-battery" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Battery</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><img src="/generated/icons/settings/battery.blue.png" alt="" width="48" height="48" /><p class="placeholder-sub">Tonkeeper Battery covers TRC20 fees.</p></div>
+      </section>
+
+      <!-- Generic settings sub-screens -->
+      <section class="view view-stack" id="view-settings-backup" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Backup</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><img src="/generated/icons/settings/key.blue.png" alt="" width="48" height="48" /><p class="placeholder-sub">Write down your secret recovery phrase and store it safely.</p></div>
+      </section>
+      <section class="view view-stack" id="view-settings-notifications" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Notifications</span><span class="stack-spacer"></span></header>
+        <div class="tk-section flat-section"><button class="tk-row" type="button"><div class="tk-row-body"><div class="tk-title">Push notifications</div><div class="tk-caption">Get notifications when you receive GRAM, tokens and NFTs.</div></div><label class="tk-switch" onclick="event.stopPropagation()"><input type="checkbox" checked /><span></span></label></button></div>
+      </section>
+      <section class="view view-stack" id="view-settings-security" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Security</span><span class="stack-spacer"></span></header>
+        <div class="tk-section flat-section"><button class="tk-row" type="button"><div class="tk-row-body"><div class="tk-title">Passcode</div></div><span class="tk-accessory chevron"></span></button></div>
+      </section>
+      <section class="view view-stack" id="view-settings-connected-apps" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Apps</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><p class="placeholder-title">No connected apps</p></div>
+      </section>
+      <section class="view view-stack" id="view-settings-language" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Language</span><span class="stack-spacer"></span></header>
+        <div class="tk-section flat-section"><button class="tk-row selected" type="button"><div class="tk-row-body"><div class="tk-title">English</div></div><img class="currency-check" src="/generated/icons/ui/donemark.blue.png" alt="" width="28" height="28" /></button></div>
+      </section>
+      <section class="view view-stack" id="view-settings-support" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Support</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><a class="page-link" href="https://t.me/tonkeeper" target="_blank" rel="noopener">Open Telegram Support</a></div>
+      </section>
+      <section class="view view-stack" id="view-settings-legal" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Legal</span><span class="stack-spacer"></span></header>
+        <div class="tk-section flat-section"><button class="tk-row" type="button"><div class="tk-row-body"><div class="tk-title">Terms of service</div></div><span class="tk-accessory chevron"></span></button><button class="tk-row" type="button"><div class="tk-row-body"><div class="tk-title">Privacy policy</div></div><span class="tk-accessory chevron"></span></button></div>
+      </section>
+      <section class="view view-stack" id="view-settings-w5" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Wallet v4R2</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><p class="placeholder-sub">Add Wallet v4R2 with the same keys.</p><button class="primary-block-btn" type="button">Add v4R2</button></div>
+      </section>
+      <section class="view view-stack" id="view-buy-apple" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Buy with Apple Pay</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><p class="placeholder-sub">Or card, P2P &amp; other</p></div>
+      </section>
+      <section class="view view-stack" id="view-buy-gram" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Buy GRAM with Crypto</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><p class="placeholder-sub">Convert from BTC, ETH &amp; other</p></div>
+      </section>
+      <section class="view view-stack" id="view-buy-usdt" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Buy USDT with Stablecoins</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><p class="placeholder-sub">From other networks at 1:1 rate</p></div>
+      </section>
+      <section class="view view-stack" id="view-sell-card" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Sell to card</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><p class="placeholder-sub">Or SEPA, PayPal &amp; other</p></div>
+      </section>
+      <section class="view view-stack" id="view-withdraw-stable" data-stack="true">
+        <header class="stack-bar"><button class="nav-circle-btn" type="button" data-action="back"><img src="/generated/icons/ui/chevron-left.white.png" alt="" width="16" height="16" /></button><span>Withdraw USDT</span><span class="stack-spacer"></span></header>
+        <div class="placeholder-center compact"><p class="placeholder-sub">Get USDT &amp; USDC on other networks</p></div>
+      </section>
+
+      <!-- OVERLAY: Withdraw -->
+      <section class="view view-overlay" id="view-modal-withdraw">
+        <div class="sheet-backdrop" data-action="close"></div>
+        <div class="modal-sheet">
+          <header class="modal-sheet-header">
+            <span>Withdraw</span>
+            <button class="modal-close" type="button" data-action="close"><img src="/generated/icons/ui/xmark.white.png" alt="" width="28" height="28" /></button>
+          </header>
+          <div class="modal-menu">
+            <button class="modal-menu-item" type="button" data-action="withdraw-send">
+              <span class="modal-menu-icon blue"><img src="/generated/icons/send.primary.png" alt="" width="28" height="28" /></span>
+              <span class="modal-menu-text"><strong>Send tokens</strong><small>To another TON/TRON wallet</small></span>
+              <span class="tk-accessory chevron"></span>
+            </button>
+            <button class="modal-menu-item" type="button" data-action="withdraw-sell">
+              <span class="modal-menu-icon blue"><img src="/generated/icons/settings/wallet.blue.png" alt="" width="28" height="28" /></span>
+              <span class="modal-menu-text"><strong>Sell to card</strong><small>Or SEPA, PayPal &amp; other</small></span>
+              <span class="tk-accessory chevron"></span>
+            </button>
+            <button class="modal-menu-item" type="button" data-action="withdraw-stable">
+              <span class="modal-menu-icon green"><img src="/generated/crypto/USDT.png" alt="" width="28" height="28" /></span>
+              <span class="modal-menu-text"><strong>Withdraw USDT to other stablecoins</strong><small>Get USDT &amp; USDC on other networks</small></span>
+              <span class="tk-accessory chevron"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: Add Funds -->
+      <section class="view view-overlay" id="view-modal-add-funds">
+        <div class="sheet-backdrop" data-action="close"></div>
+        <div class="modal-sheet">
+          <header class="modal-sheet-header">
+            <span>Add Funds</span>
+            <button class="modal-close" type="button" data-action="close"><img src="/generated/icons/ui/xmark.white.png" alt="" width="28" height="28" /></button>
+          </header>
+          <div class="modal-menu">
+            <button class="modal-menu-item" type="button" data-action="add-funds-receive">
+              <span class="modal-menu-icon blue"><img src="/generated/icons/ui/link-square.blue.png" alt="" width="28" height="28" /></span>
+              <span class="modal-menu-text"><strong>Receive tokens</strong><small>From another TON/TRON wallet</small></span>
+              <span class="tk-accessory chevron"></span>
+            </button>
+            <button class="modal-menu-item" type="button" data-action="add-funds-apple">
+              <span class="modal-menu-icon white"><span class="apple-logo">&#63743;</span></span>
+              <span class="modal-menu-text"><strong>Buy with Apple Pay</strong><small>Or card, P2P &amp; other</small></span>
+              <span class="tk-accessory chevron"></span>
+            </button>
+            <button class="modal-menu-item" type="button" data-action="add-funds-gram">
+              <span class="modal-menu-icon blue"><img src="/user-assets/crypto/GRAM.svg" alt="" width="28" height="28" /></span>
+              <span class="modal-menu-text"><strong>Buy GRAM with Crypto</strong><small>Convert from BTC, ETH &amp; other</small></span>
+              <span class="tk-accessory chevron"></span>
+            </button>
+            <button class="modal-menu-item" type="button" data-action="add-funds-usdt">
+              <span class="modal-menu-icon green"><img src="/generated/crypto/USDT.png" alt="" width="28" height="28" /></span>
+              <span class="modal-menu-text"><strong>Buy USDT with Stablecoins</strong><small>From other networks at 1:1 rate</small></span>
+              <span class="tk-accessory chevron"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: Customize wallet -->
+      <section class="view view-overlay" id="view-modal-customize">
+        <div class="sheet-backdrop" data-action="close"></div>
+        <div class="modal-sheet full">
+          <header class="modal-sheet-header">
+            <span>Customize your Wallet</span>
+            <button class="modal-close" type="button" data-action="close"><img src="/generated/icons/ui/xmark.white.png" alt="" width="28" height="28" /></button>
+          </header>
+          <div class="customize-body">
+            <p class="customize-sub">Wallet name and icon are stored locally on your device.</p>
+            <div class="customize-name-field">
+              <label>Wallet Name</label>
+              <div class="name-row">
+                <input id="walletNameInput" type="text" value="Wallet" />
+                <span class="wallet-emoji-display apple-emoji" id="walletBadgePreview">🤧</span>
+              </div>
+            </div>
+            <div class="wallet-color-picker" id="walletColorPicker" aria-label="Wallet color"></div>
+            <div class="wallet-icon-picker-scroll" id="walletIconPicker" aria-label="Wallet icon"></div>
+            <button class="primary-block-btn" type="button" id="saveWalletCustomize">Save</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OVERLAY: Wallet picker -->
+      <section class="view view-overlay" id="view-wallet-picker">
+        <div class="sheet-backdrop" data-action="close"></div>
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <header class="sheet-header">
+            <button class="sheet-action" type="button">Edit</button>
+            <span class="sheet-title">Wallets list</span>
+            <button class="sheet-action primary" type="button" data-action="close">Done</button>
+          </header>
+          <div class="sheet-body">
+            <button class="tk-row wallet-row selected" type="button">
+              <div class="tk-row-icon wallet-emoji apple-emoji">🤧</div>
+              <div class="tk-row-body"><div class="tk-title wallet-name-label">Wallet</div><div class="tk-caption">$0.93</div></div>
+              <img class="currency-check" src="/generated/icons/ui/donemark.blue.png" alt="" width="28" height="28" />
+            </button>
+            <button class="tk-row add-wallet-row" type="button">
+              <div class="tk-row-icon add-wallet"></div>
+              <div class="tk-row-body"><div class="tk-title accent">Add Wallet</div></div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+    <nav class="tab-bar" id="tabBar" aria-label="Main tabs"></nav>
+  </div>
+
+  <div class="ios-arrow" id="iosArrow"></div>
+  <div class="ios-install" id="iosInstall">
+    <h3>Add Tonkeeper to Home Screen</h3>
+    <p>Open in Safari and tap Share → Add to Home Screen</p>
+    <div class="actions">
+      <button class="primary" type="button" onclick="showInstallHelp()">Show again</button>
+      <button class="ghost" type="button" onclick="dismissInstallHelp()">Dismiss</button>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,31 @@
+/**
+ * Apple-style emoji — samuelngs/apple-emoji-ttf
+ * @see https://github.com/samuelngs/apple-emoji-ttf
+ */
+@font-face {
+  font-family: "Apple Color Emoji Web";
+  src: url("https://github.com/samuelngs/apple-emoji-ttf/releases/download/macos-26-20260722-484daf4e/AppleColorEmoji-Linux.ttf")
+    format("truetype");
+  font-display: swap;
+}
+
+.apple-emoji,
+.wallet-emoji,
+.wallet-emoji-display,
+.emoji-pick,
+.tk-row-icon.wallet-emoji {
+  font-family: "Apple Color Emoji", "Apple Color Emoji Web", "Segoe UI Emoji", "Noto Color Emoji", emoji;
+  font-style: normal;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+.emoji-pick,
+.wallet-emoji-display,
+.tk-row-icon.wallet-emoji {
+  font-size: 24px;
+}
+
+.emoji-grid .emoji-pick {
+  font-size: 22px;
+}
