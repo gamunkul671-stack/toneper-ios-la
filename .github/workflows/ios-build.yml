@@ -72,13 +72,14 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile \
             -skipPackageUpdates \
             -project Tonkeeper.xcodeproj \
-            -scheme Tonkeeper \
+            -scheme TonkeeperDev \
             -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR"
 
-      - name: Build (iOS Simulator)
+      - name: Build unsigned (iOS device)
         shell: bash
         env:
           GIT_TERMINAL_PROMPT: "0"
+          CI: "true"
         run: |
           set -euo pipefail
           mkdir -p build "$DERIVED_DATA"
@@ -88,25 +89,45 @@ jobs:
             -disableAutomaticPackageResolution \
             -onlyUsePackageVersionsFromResolvedFile \
             -project Tonkeeper.xcodeproj \
-            -scheme Tonkeeper \
-            -configuration TonkeeperDebug \
-            -destination 'generic/platform=iOS Simulator' \
+            -scheme TonkeeperDev \
+            -configuration TonkeeperDevDebug \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath "$DERIVED_DATA" \
             -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR" \
             CODE_SIGNING_ALLOWED=NO \
-            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
             build 2>&1 | tee build/xcodebuild.log
           status=${PIPESTATUS[0]}
           set -e
           if [[ "$status" -ne 0 ]]; then
             echo "::error::xcodebuild failed with exit code $status"
-            echo "---- errors (grep) ----"
             grep -E 'error:|fatal error:|BUILD FAILED' build/xcodebuild.log | tail -n 40 || true
-            echo "---- last 80 lines ----"
             tail -n 80 build/xcodebuild.log
             exit "$status"
           fi
           echo "Build succeeded"
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find "$DERIVED_DATA/Build/Products" -type d -name '*.app' -path '*iphoneos*' -print -quit)"
+          if [[ -z "$APP" ]]; then
+            echo "App bundle not found under $DERIVED_DATA/Build/Products"
+            find "$DERIVED_DATA/Build/Products" -type d -name '*.app' || true
+            exit 1
+          fi
+          bash scripts/ci/package_unsigned_ipa.sh "$APP" build/TonkeeperDev-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: TonkeeperDev-unsigned-ipa
+          path: build/TonkeeperDev-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Upload xcodebuild log on failure
         if: failure()
