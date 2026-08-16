@@ -113,6 +113,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p build
           APP="$(find "$DERIVED_DATA/Build/Products" -type d -name '*.app' -path '*iphoneos*' -print -quit)"
           if [[ -z "$APP" ]]; then
             echo "App bundle not found under $DERIVED_DATA/Build/Products"
