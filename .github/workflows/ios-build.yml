@@ -43,19 +43,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          chmod +x scripts/firebase/copy_google_service_info.sh scripts/ci/create_firebase_stubs.sh
           for folder in Tonkeeper TonkeeperDev TonkeeperUK TonkeeperXDebug TonkeeperXRelease; do
             path="Tonkeeper/Resources/Firebase/${folder}/GoogleService-Info.plist"
-            if [[ ! -f "$path" ]]; then
-              echo "::error::Missing $path"
-              exit 1
-            fi
+            test -f "$path" || { echo "::error::Missing $path"; exit 1; }
             echo "OK $path"
           done
           mkdir -p build/firebase-copy-test
-          SRCROOT="$PWD" PROJECT_DIR="$PWD" TARGET_NAME=Tonkeeper CONFIGURATION=TonkeeperDebug \
+          SRCROOT="$PWD" CONFIGURATION=TonkeeperDebug \
             TARGET_BUILD_DIR="$PWD/build/firebase-copy-test" UNLOCALIZED_RESOURCES_FOLDER_PATH=. \
-            /bin/sh scripts/firebase/copy_google_service_info.sh
+            /bin/sh -ec '
+              FIREBASE_ROOT="${SRCROOT}/Tonkeeper/Resources/Firebase"
+              SOURCE="${FIREBASE_ROOT}/Tonkeeper/GoogleService-Info.plist"
+              cp "${SOURCE}" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist"
+            '
           test -f build/firebase-copy-test/GoogleService-Info.plist
 
       - name: Cache Swift packages
