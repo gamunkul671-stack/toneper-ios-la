@@ -2,10 +2,11 @@
 set -eu
 
 INFO_PLIST_NAME="GoogleService-Info.plist"
-FIREBASE_ROOT="${PROJECT_DIR}/${TARGET_NAME}/Resources/Firebase"
+ROOT="${SRCROOT:-${PROJECT_DIR:-.}}"
+FIREBASE_ROOT="${ROOT}/${TARGET_NAME}/Resources/Firebase"
 
 FOLDER="Tonkeeper"
-case "${CONFIGURATION}" in
+case "${CONFIGURATION:-TonkeeperDebug}" in
   TonkeeperDevDebug|TonkeeperDevRelease)
     FOLDER="TonkeeperDev"
     ;;
@@ -25,12 +26,16 @@ DEFAULT_PLIST="${FIREBASE_ROOT}/Tonkeeper/${INFO_PLIST_NAME}"
 DESTINATION_DIR="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
 DESTINATION_PLIST="${DESTINATION_DIR}/${INFO_PLIST_NAME}"
 
+echo "Firebase copy: ROOT=${ROOT} TARGET=${TARGET_NAME} CONFIG=${CONFIGURATION}" >&2
+echo "Firebase copy: source=${SOURCE_PLIST}" >&2
+
 if [ ! -f "${SOURCE_PLIST}" ]; then
-  if [ "${FOLDER}" = "TonkeeperUK" ] && [ -f "${DEFAULT_PLIST}" ]; then
-    echo "Firebase plist for ${FOLDER} is missing, fallback to Tonkeeper"
+  if [ -f "${DEFAULT_PLIST}" ]; then
+    echo "Firebase plist for ${FOLDER} is missing, fallback to Tonkeeper" >&2
     SOURCE_PLIST="${DEFAULT_PLIST}"
   else
     echo "Firebase plist not found: ${SOURCE_PLIST}" >&2
+    ls -la "${FIREBASE_ROOT}" >&2 || true
     exit 1
   fi
 fi

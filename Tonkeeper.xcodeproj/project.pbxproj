@@ -757,6 +757,7 @@
 				"$(SRCROOT)/scripts/firebase/copy_google_service_info.sh",
 				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/Tonkeeper/GoogleService-Info.plist",
 				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/TonkeeperDev/GoogleService-Info.plist",
+				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/TonkeeperUK/GoogleService-Info.plist",
 				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/TonkeeperXDebug/GoogleService-Info.plist",
 				"$(PROJECT_DIR)/$(TARGET_NAME)/Resources/Firebase/TonkeeperXRelease/GoogleService-Info.plist",
 			);
@@ -768,7 +769,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\n\n\"${SRCROOT}/scripts/firebase/copy_google_service_info.sh\"\n";
+			shellScript = "set -e\n/bin/sh \"${SRCROOT}/scripts/firebase/copy_google_service_info.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

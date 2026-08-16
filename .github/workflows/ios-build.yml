@@ -43,6 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          chmod +x scripts/firebase/copy_google_service_info.sh scripts/ci/create_firebase_stubs.sh
           for folder in Tonkeeper TonkeeperDev TonkeeperUK TonkeeperXDebug TonkeeperXRelease; do
             path="Tonkeeper/Resources/Firebase/${folder}/GoogleService-Info.plist"
             if [[ ! -f "$path" ]]; then
@@ -51,9 +52,11 @@ jobs:
             fi
             echo "OK $path"
           done
-          if command -v perl >/dev/null 2>&1; then
-            perl -pi -e 's/\r$//' scripts/firebase/copy_google_service_info.sh scripts/ci/create_firebase_stubs.sh 2>/dev/null || true
-          fi
+          mkdir -p build/firebase-copy-test
+          SRCROOT="$PWD" PROJECT_DIR="$PWD" TARGET_NAME=Tonkeeper CONFIGURATION=TonkeeperDebug \
+            TARGET_BUILD_DIR="$PWD/build/firebase-copy-test" UNLOCALIZED_RESOURCES_FOLDER_PATH=. \
+            /bin/sh scripts/firebase/copy_google_service_info.sh
+          test -f build/firebase-copy-test/GoogleService-Info.plist
 
       - name: Cache Swift packages
         uses: actions/cache@v4
