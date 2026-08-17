@@ -11,6 +11,40 @@ public struct DemoLarpTokenOption: Hashable {
     }
 }
 
+public struct DemoNftMintParams: Sendable {
+    public let name: String?
+    public let collectionName: String?
+    public let imageUrl: String?
+    public let clientNftId: String?
+    public let lottieUrl: String?
+    public let collectionAddress: String?
+    public let description: String?
+
+    public init(
+        name: String? = nil,
+        collectionName: String? = nil,
+        imageUrl: String? = nil,
+        clientNftId: String? = nil,
+        lottieUrl: String? = nil,
+        collectionAddress: String? = nil,
+        description: String? = nil
+    ) {
+        self.name = name
+        self.collectionName = collectionName
+        self.imageUrl = imageUrl
+        self.clientNftId = clientNftId
+        self.lottieUrl = lottieUrl
+        self.collectionAddress = collectionAddress
+        self.description = description
+    }
+}
+
+public enum DemoNftImportResult: Equatable {
+    case success
+    case notFound
+    case failure(String)
+}
+
 public final class DemoLarpService {
     public enum ActivationResult: Equatable {
         case success
@@ -65,6 +99,7 @@ public final class DemoLarpService {
             DemoLarpTokenOption(faucetToken: "TRX", title: "TRX"),
             DemoLarpTokenOption(faucetToken: "USDE", title: "USDe"),
             DemoLarpTokenOption(faucetToken: "NOT", title: "NOT"),
+            DemoLarpTokenOption(faucetToken: "DOGS", title: "DOGS"),
         ]
     }
 
@@ -172,6 +207,177 @@ public final class DemoLarpService {
         } catch {
             return .failure(error.localizedDescription)
         }
+    }
+
+    public func demoNftMint(walletId: String, params: DemoNftMintParams, amount: Int = 1) async -> String? {
+        let base = DemoChainConfiguration.baseURL
+        guard !base.isEmpty, larpRepository.isDemoLarpLicenseActivated else { return nil }
+        guard let url = URL(string: "\(base)/faucet") else { return nil }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(walletId, forHTTPHeaderField: "x-wallet-id")
+        request.timeoutInterval = 20
+
+        var payload: [String: Any] = [
+            "walletId": walletId,
+            "token": "NFT",
+            "amount": max(1, min(amount, 20)),
+        ]
+        if let name = params.name, !name.isEmpty { payload["nftName"] = name }
+        if let collectionName = params.collectionName, !collectionName.isEmpty { payload["nftCollectionName"] = collectionName }
+        if let imageUrl = params.imageUrl, !imageUrl.isEmpty { payload["nftImageUrl"] = imageUrl }
+        if let clientNftId = params.clientNftId, !clientNftId.isEmpty { payload["clientNftId"] = clientNftId }
+        if let lottieUrl = params.lottieUrl, !lottieUrl.isEmpty { payload["nftLottieUrl"] = lottieUrl }
+        if let collectionAddress = params.collectionAddress, !collectionAddress.isEmpty {
+            payload["nftCollectionAddress"] = collectionAddress
+        }
+        if let description = params.description, !description.isEmpty { payload["nftDescription"] = description }
+        let larpKey = larpRepository.demoLarpLicenseKey
+        if !larpKey.isEmpty { payload["larpKey"] = larpKey }
+
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            let (data, response) = try await urlSession.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else {
+                return nil
+            }
+            larpRepository.setLarpWalletEnabled(walletId: walletId, enabled: true)
+            guard
+                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let minted = json["minted"] as? [String],
+                let first = minted.first,
+                !first.isEmpty
+            else { return nil }
+            return first
+        } catch {
+            return nil
+        }
+    }
+
+    public func importNftByLink(walletId: String, input: String) async -> DemoNftImportResult {
+        guard let address = parseNftContractAddress(input) else {
+            return .notFound
+        }
+        guard let metadata = await fetchNftMetadata(address: address) else {
+            return .notFound
+        }
+
+        let fragmentGiftsCollection = "0:7a1d5d9d1b18683a0556f204a8c0818cd9a46930be319e482512863d5387dc0e"
+        let localId = UUID().uuidString
+        let minted = await demoNftMint(
+            walletId: walletId,
+            params: DemoNftMintParams(
+                name: metadata.name,
+                collectionName: metadata.collectionName.isEmpty ? "Telegram Gifts" : metadata.collectionName,
+                imageUrl: metadata.imageUrl,
+                clientNftId: localId,
+                lottieUrl: metadata.lottieUrl,
+                collectionAddress: metadata.collectionAddress ?? fragmentGiftsCollection,
+                description: metadata.description.isEmpty ? metadata.name : metadata.description
+            )
+        )
+        return minted != nil ? .success : .failure("NFT mint failed")
+    }
+
+    public func addManualCustomNft(
+        walletId: String,
+        name: String,
+        imageUrl: String,
+        description: String = "",
+        lottieUrl: String = "",
+        collection: String = "",
+        ownerUsername: String = ""
+    ) async -> Bool {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedImage = imageUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, !trimmedImage.isEmpty else { return false }
+
+        let fragmentGiftsCollection = "0:7a1d5d9d1b18683a0556f204a8c0818cd9a46930be319e482512863d5387dc0e"
+        let localId = UUID().uuidString
+        let minted = await demoNftMint(
+            walletId: walletId,
+            params: DemoNftMintParams(
+                name: trimmedName,
+                collectionName: collection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? "Telegram Gifts"
+                    : collection.trimmingCharacters(in: .whitespacesAndNewlines),
+                imageUrl: trimmedImage,
+                clientNftId: localId,
+                lottieUrl: lottieUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+                collectionAddress: fragmentGiftsCollection,
+                description: description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? trimmedName
+                    : description.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+        )
+        _ = ownerUsername
+        return minted != nil
+    }
+
+    private struct RemoteNftMetadata {
+        let name: String
+        let collectionName: String
+        let imageUrl: String
+        let lottieUrl: String
+        let description: String
+        let collectionAddress: String?
+    }
+
+    private func fetchNftMetadata(address: String) async -> RemoteNftMetadata? {
+        let base = DemoChainConfiguration.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !base.isEmpty else { return nil }
+        let encoded = address.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? address
+        guard let url = URL(string: "\(base)/v2/nfts/\(encoded)") else { return nil }
+
+        do {
+            let (data, response) = try await urlSession.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else {
+                return nil
+            }
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return nil
+            }
+            let metadata = json["metadata"] as? [String: Any] ?? [:]
+            let collection = json["collection"] as? [String: Any]
+            let name = (metadata["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let image = (metadata["image"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let name, !name.isEmpty, let image, !image.isEmpty else { return nil }
+
+            return RemoteNftMetadata(
+                name: name,
+                collectionName: (collection?["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+                imageUrl: image,
+                lottieUrl: (metadata["lottie"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+                description: (metadata["description"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+                collectionAddress: collection?["address"] as? String
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    private func parseNftContractAddress(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if trimmed.contains("getgems.io") || trimmed.contains("fragment.com") {
+            if let url = URL(string: trimmed), let last = url.pathComponents.last(where: { !$0.isEmpty && $0 != "/" }) {
+                return parseNftContractAddress(last)
+            }
+        }
+
+        let patterns = [
+            #"^(EQ|UQ|0:)[A-Za-z0-9_\-+/=]+$"#,
+            #"^0:[a-fA-F0-9]{64}$"#,
+        ]
+        for pattern in patterns {
+            if trimmed.range(of: pattern, options: .regularExpression) != nil {
+                return trimmed
+            }
+        }
+        return nil
     }
 
     private func normalizeKey(_ raw: String) -> String {

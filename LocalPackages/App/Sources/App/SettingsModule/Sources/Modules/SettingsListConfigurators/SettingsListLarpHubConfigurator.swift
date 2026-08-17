@@ -4,6 +4,8 @@ import UIKit
 
 final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
     var didTapLarpCurrency: (() -> Void)?
+    var didTapImportNft: (() -> Void)?
+    var didTapManualNft: (() -> Void)?
     var didTapClearBalances: (() -> Void)?
     var didTapClearKey: (() -> Void)?
     var didUpdateState: ((SettingsListState) -> Void)?
@@ -18,6 +20,8 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
             SettingsListSection.listItems(
                 SettingsListItemsSection(items: [
                     .listItem(createCurrencyItem()),
+                    .listItem(createImportNftItem()),
+                    .listItem(createManualNftItem()),
                     .listItem(createClearBalancesItem()),
                     .listItem(createClearKeyItem()),
                 ])
@@ -37,6 +41,36 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
             ),
             accessory: .chevron,
             onSelection: { [weak self] _ in self?.didTapLarpCurrency?() }
+        )
+    }
+
+    private func createImportNftItem() -> SettingsListItem {
+        SettingsListItem(
+            id: .larpImportNftItemIdentifier,
+            cellConfiguration: TKListItemCell.Configuration(
+                listItemContentViewConfiguration: TKListItemContentView.Configuration(
+                    textContentViewConfiguration: TKListItemTextContentView.Configuration(
+                        titleViewConfiguration: TKListItemTitleView.Configuration(title: "Import NFT")
+                    )
+                )
+            ),
+            accessory: .chevron,
+            onSelection: { [weak self] _ in self?.didTapImportNft?() }
+        )
+    }
+
+    private func createManualNftItem() -> SettingsListItem {
+        SettingsListItem(
+            id: .larpManualNftItemIdentifier,
+            cellConfiguration: TKListItemCell.Configuration(
+                listItemContentViewConfiguration: TKListItemContentView.Configuration(
+                    textContentViewConfiguration: TKListItemTextContentView.Configuration(
+                        titleViewConfiguration: TKListItemTitleView.Configuration(title: "Manual NFT")
+                    )
+                )
+            ),
+            accessory: .chevron,
+            onSelection: { [weak self] _ in self?.didTapManualNft?() }
         )
     }
 
@@ -71,6 +105,8 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
 
 private extension String {
     static let larpCurrencyItemIdentifier = "LarpCurrencyItem"
+    static let larpImportNftItemIdentifier = "LarpImportNftItem"
+    static let larpManualNftItemIdentifier = "LarpManualNftItem"
     static let larpClearBalancesItemIdentifier = "LarpClearBalancesItem"
     static let larpClearKeyItemIdentifier = "LarpClearKeyItem"
 }

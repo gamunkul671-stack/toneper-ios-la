@@ -38,8 +38,8 @@ public final class ConvertedBalanceStore: Store<ConvertedBalanceStore.Event, Con
         let rates = tonRatesStore.state
         let currency = currencyStore.state
 
-        let tonRates = rates.tonRates.first(where: { $0.currency == currency })
-        let usdtRates = rates.usdtRates.first(where: { $0.currency == currency })
+        let tonRates = FiatRateResolver.tonRate(currency: currency, rates: rates.tonRates)
+        let usdtRates = FiatRateResolver.tonRate(currency: currency, rates: rates.usdtRates)
 
         var state = State()
         for wallet in wallets {
@@ -179,7 +179,7 @@ public final class ConvertedBalanceStore: Store<ConvertedBalanceStore.Event, Con
         let converted: Decimal
         let price: Decimal
         let diff: String?
-        if let rate = jettonBalance.rates[currency] {
+        if let rate = FiatRateResolver.jettonRate(currency: currency, rates: jettonBalance.rates) {
             converted = RateConverter().convertToDecimal(
                 amount: jettonBalance.quantity,
                 amountFractionLength: jettonBalance.item.jettonInfo.fractionDigits,

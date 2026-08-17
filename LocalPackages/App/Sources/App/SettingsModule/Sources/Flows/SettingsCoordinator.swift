@@ -479,6 +479,22 @@ private extension SettingsCoordinator {
             self?.openLarpCurrency(demoLarpService: demoLarpService, walletId: walletId)
         }
 
+        configuration.didTapImportNft = { [weak self] in
+            self?.openLarpNftAction(
+                mode: .importLink,
+                demoLarpService: demoLarpService,
+                walletId: walletId
+            )
+        }
+
+        configuration.didTapManualNft = { [weak self] in
+            self?.openLarpNftAction(
+                mode: .manual,
+                demoLarpService: demoLarpService,
+                walletId: walletId
+            )
+        }
+
         configuration.didTapClearBalances = { [weak self] in
             guard let self else { return }
             demoLarpService.clearDemoTokenBalances(walletId: walletId)
@@ -528,6 +544,27 @@ private extension SettingsCoordinator {
         let module = SettingsListAssembly.module(configurator: configuration)
         module.viewController.setupBackButton()
         router.push(viewController: module.viewController)
+    }
+
+    func openLarpNftAction(mode: LarpNftActionViewController.Mode, demoLarpService: DemoLarpService, walletId: String) {
+        let viewController = LarpNftActionViewController(
+            mode: mode,
+            demoLarpService: demoLarpService,
+            walletId: walletId
+        )
+        viewController.setupBackButton()
+        viewController.didComplete = { [weak self] in
+            guard let self else { return }
+            Task {
+                let nftStore = self.keeperCoreMainAssembly.storesAssembly.walletNFTsStore(
+                    wallet: self.wallet,
+                    nftService: self.keeperCoreMainAssembly.servicesAssembly.accountNftService()
+                )
+                await nftStore.loadNFTs()
+            }
+            self.router.pop(animated: true)
+        }
+        router.push(viewController: viewController)
     }
 
     func openNativeSettings() {

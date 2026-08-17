@@ -476,6 +476,10 @@ extension API {
 
 extension API {
     func getRates(currencies: [Currency], jettons: [String]) async throws -> Rates {
+        if DemoChainConfiguration.isEnabled {
+            return try await getDemoChainRates(currencies: currencies, jettons: jettons)
+        }
+
         let tokens = ["GRAM", "USDT"] + jettons
         let request = try await createRequest {
             RatesAPI.getRatesWithRequestBuilder(
@@ -487,6 +491,70 @@ extension API {
         let response = try await performRequest(request: request).body
 
         return parseResponse(rates: response.rates, jettons: jettons)
+    }
+
+    private func getDemoChainRates(currencies: [Currency], jettons: [String]) async throws -> Rates {
+        let base = await hostProvider.basePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !base.isEmpty else { throw Error.failed }
+
+        let tokens = (["GRAM", "USDT"] + jettons).joined(separator: ",")
+        let currencyCodes = Array(Set(currencies.map(\.code))).joined(separator: ",")
+        var components = URLComponents(string: "\(base)/v2/rates")
+        components?.queryItems = [
+            URLQueryItem(name: "tokens", value: tokens),
+            URLQueryItem(name: "currencies", value: currencyCodes),
+        ]
+        guard let url = components?.url else { throw Error.failed }
+
+        let (data, response) = try await urlSession.data(from: url)
+        guard
+            let http = response as? HTTPURLResponse,
+            (200 ..< 300).contains(http.statusCode),
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let ratesObject = json["rates"] as? [String: Any]
+        else {
+            throw Error.failed
+        }
+
+        return parseDemoRatesResponse(ratesObject, jettons: jettons)
+    }
+
+    private func parseDemoRatesResponse(_ rates: [String: Any], jettons: [String]) -> Rates {
+        var tonRates = [Rates.Rate]()
+        var usdtRates = [Rates.Rate]()
+        var jettonsRates = [String: [Rates.Rate]]()
+
+        for (key, value) in rates {
+            guard let entry = value as? [String: Any],
+                  let pricesObject = entry["prices"] as? [String: Any]
+            else { continue }
+
+            let diff24h = entry["diff_24h"] as? [String: String]
+            let mappedRates: [Rates.Rate] = pricesObject.compactMap { priceKey, rawValue -> Rates.Rate? in
+                guard let currency = Currency(code: priceKey) else { return nil }
+                let decimal: Decimal? = {
+                    if let stringValue = rawValue as? String { return Decimal(string: stringValue) }
+                    if let doubleValue = rawValue as? Double { return Decimal(doubleValue) }
+                    if let intValue = rawValue as? Int { return Decimal(intValue) }
+                    return nil
+                }()
+                guard let decimal else { return nil }
+                return Rates.Rate(currency: currency, rate: decimal, diff24h: diff24h?[priceKey])
+            }
+
+            if key.lowercased() == TonInfo.symbol.lowercased() || key.uppercased() == "GRAM" {
+                tonRates = mappedRates
+                continue
+            }
+            if key.lowercased() == "usdt" {
+                usdtRates = mappedRates
+                continue
+            }
+            guard jettons.contains(where: { $0.lowercased() == key.lowercased() }) else { continue }
+            jettonsRates[key] = mappedRates
+        }
+
+        return Rates(ton: tonRates, usdt: usdtRates, jettonRates: jettonsRates)
     }
 
     private func parseResponse(rates: [String: TonAPI.TokenRates], jettons: [String]) -> Rates {

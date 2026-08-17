@@ -161,16 +161,19 @@ public final class BalanceLoader {
     }
 
     private func loadRates(currency: Currency) async {
+        let currencies = Array(Set([currency, .USD]))
         do {
             let rates = try await ratesService.loadRates(
                 jettons: [JettonMasterAddress.USDe.toRaw()],
-                currencies: [currency, .GRAM, .USD]
+                currencies: currencies
             )
             try Task.checkCancellation()
             await ratesStore.setRates(ton: rates.ton, usdt: rates.usdt, jettonRates: rates.jettonRates)
         } catch {
             guard !error.isCancelledError else { return }
-            await ratesStore.setRates(ton: [], usdt: [], jettonRates: [:])
+            if !DemoChainConfiguration.isEnabled {
+                await ratesStore.setRates(ton: [], usdt: [], jettonRates: [:])
+            }
         }
     }
 }

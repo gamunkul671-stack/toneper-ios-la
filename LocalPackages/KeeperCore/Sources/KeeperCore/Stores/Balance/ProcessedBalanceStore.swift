@@ -103,8 +103,8 @@ public final class ProcessedBalanceStore: Store<ProcessedBalanceStore.Event, Pro
         let rates = tonRatesStore.state
         let currency = currencyStore.state
 
-        let tonRate = rates.tonRates.first(where: { $0.currency == currency })
-        let usdtRate = rates.usdtRates.first(where: { $0.currency == currency })
+        let tonRate = FiatRateResolver.tonRate(currency: currency, rates: rates.tonRates)
+        let usdtRate = FiatRateResolver.tonRate(currency: currency, rates: rates.usdtRates)
 
         var state = State()
         for wallet in wallets {
@@ -138,7 +138,7 @@ public final class ProcessedBalanceStore: Store<ProcessedBalanceStore.Event, Pro
 
         let tonItem = processTonBalance(
             tonBalance: walletBalance.balance.tonBalance,
-            tonRates: wallet.network != .testnet ? tonRates : .none,
+            tonRates: wallet.network != .testnet || DemoChainConfiguration.isEnabled ? tonRates : .none,
             currency: currency
         )
 
@@ -307,7 +307,7 @@ public final class ProcessedBalanceStore: Store<ProcessedBalanceStore.Event, Pro
         let converted: Decimal
         let price: Decimal
         let diff: String?
-        if let rate = jettonBalance.rates[currency] {
+        if let rate = FiatRateResolver.jettonRate(currency: currency, rates: jettonBalance.rates) {
             converted = RateConverter().convertToDecimal(
                 amount: jettonBalance.quantity,
                 amountFractionLength: jettonBalance.item.jettonInfo.fractionDigits,
