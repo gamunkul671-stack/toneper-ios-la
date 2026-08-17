@@ -243,6 +243,9 @@ public final class Configuration {
         if isFeatureFlagDisabledByBootConfiguration(feature) {
             return false
         }
+        if feature == .tradingUiEnabled, DemoChainConfiguration.isEnabled {
+            return true
+        }
         return featureFlags[feature]
     }
 
