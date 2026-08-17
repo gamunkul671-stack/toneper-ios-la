@@ -22,7 +22,10 @@ struct MainnetAPIHostProvider: APIHostProvider {
 
     var basePath: String {
         get async {
-            await configuration.tonapiV2Endpoint
+            let endpoint = await configuration.tonapiV2Endpoint
+            if !endpoint.isEmpty { return endpoint }
+            if DemoChainConfiguration.isEnabled { return DemoChainConfiguration.baseURL }
+            return endpoint
         }
     }
 }
@@ -36,7 +39,10 @@ struct TestnetAPIHostProvider: APIHostProvider {
 
     var basePath: String {
         get async {
-            await configuration.tonapiTestnetHost
+            let endpoint = await configuration.tonapiTestnetHost
+            if !endpoint.isEmpty { return endpoint }
+            if DemoChainConfiguration.isEnabled { return DemoChainConfiguration.baseURL }
+            return endpoint
         }
     }
 }
@@ -50,7 +56,10 @@ struct TetraAPIHostProvider: APIHostProvider {
 
     var basePath: String {
         get async {
-            await configuration.tetraHost
+            let endpoint = await configuration.tetraHost
+            if !endpoint.isEmpty { return endpoint }
+            if DemoChainConfiguration.isEnabled { return DemoChainConfiguration.baseURL }
+            return endpoint
         }
     }
 }
@@ -487,7 +496,7 @@ extension API {
 
         for key in rates.keys {
             guard let rates = rates[key] else { continue }
-            if key.lowercased() == TonInfo.symbol.lowercased() {
+            if key.lowercased() == TonInfo.symbol.lowercased() || key.uppercased() == "GRAM" {
                 guard let prices = rates.prices else { continue }
                 let diff24h = rates.diff24h
                 tonRates = prices.compactMap { price -> Rates.Rate? in

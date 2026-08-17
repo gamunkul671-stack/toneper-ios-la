@@ -147,6 +147,7 @@ public final class LoadersAssembly {
             currencyStore: storesAssembly.currencyStore,
             ratesStore: storesAssembly.tonRatesStore,
             ratesService: servicesAssembly.ratesService(),
+            configuration: configurationAssembly.configuration,
             walletStateLoaderProvider: { self.walletBalanceLoaders(wallet: $0) }
         )
         _balanceLoader = loader

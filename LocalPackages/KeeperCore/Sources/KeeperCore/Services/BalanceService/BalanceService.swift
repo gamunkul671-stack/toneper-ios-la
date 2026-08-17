@@ -85,7 +85,12 @@ final class BalanceServiceImplementation: BalanceService {
 
         return try await withTaskCancellationHandler(operation: {
             let tonBalance = try await tonBalanceTask.value
-            let jettonsBalance = try await jettonsBalanceTask.value
+            let jettonsBalance: [JettonBalance]
+            do {
+                jettonsBalance = try await jettonsBalanceTask.value
+            } catch {
+                jettonsBalance = []
+            }
             let batteryBalance: BatteryBalance?
             do {
                 batteryBalance = try await batteryBalanceTask.value

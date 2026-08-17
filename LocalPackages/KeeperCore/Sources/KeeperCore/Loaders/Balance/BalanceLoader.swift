@@ -13,6 +13,7 @@ public final class BalanceLoader {
     private let currencyStore: CurrencyStore
     private let ratesStore: TonRatesStore
     private let ratesService: RatesService
+    private let configuration: Configuration
     private let walletStateLoaderProvider: (Wallet) -> WalletBalanceLoader
 
     init(
@@ -20,12 +21,14 @@ public final class BalanceLoader {
         currencyStore: CurrencyStore,
         ratesStore: TonRatesStore,
         ratesService: RatesService,
+        configuration: Configuration,
         walletStateLoaderProvider: @escaping (Wallet) -> WalletBalanceLoader
     ) {
         self.walletStore = walletStore
         self.currencyStore = currencyStore
         self.ratesStore = ratesStore
         self.ratesService = ratesService
+        self.configuration = configuration
         self.walletStateLoaderProvider = walletStateLoaderProvider
 
         walletBalanceLoaders = walletStore.wallets.reduce(into: [Wallet: WalletBalanceLoader]()) {
@@ -33,6 +36,11 @@ public final class BalanceLoader {
         }
 
         setupObservations()
+        configuration.addUpdateObserver(self) { observer in
+            DispatchQueue.main.async {
+                observer.loadActiveWalletBalance()
+            }
+        }
     }
 
     public func isLoadingBalance(wallet: Wallet) -> Bool {

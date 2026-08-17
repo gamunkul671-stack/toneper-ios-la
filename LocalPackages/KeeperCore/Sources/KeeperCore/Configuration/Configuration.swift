@@ -257,14 +257,19 @@ public final class Configuration {
     }
 
     private func configuration(for network: Network) -> BootConfiguration {
+        let config: BootConfiguration
         switch network {
         case .mainnet:
-            return self.configurations.mainnet
+            config = self.configurations.mainnet
         case .testnet:
-            return self.configurations.testnet
+            config = self.configurations.testnet
         case .tetra:
-            return self.configurations.tetra
+            config = self.configurations.tetra
         }
+        if DemoChainConfiguration.isEnabled, config.tonapiV2Endpoint.isEmpty {
+            return config.applyingDemoChain(base: DemoChainConfiguration.baseURL)
+        }
+        return config
     }
 
     public func loadConfigurations() async -> BootConfigurations {
