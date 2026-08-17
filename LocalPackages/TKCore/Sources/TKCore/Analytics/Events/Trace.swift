@@ -5,7 +5,11 @@ public final class Trace {
     private let firebaseTrace: FirebasePerformance.Trace?
 
     public init(name: String) {
-        self.firebaseTrace = Performance.startTrace(name: name)
+        if FirebaseConfigurator.isConfigured {
+            firebaseTrace = Performance.startTrace(name: name)
+        } else {
+            firebaseTrace = nil
+        }
     }
 
     public func setValue(_ value: String, forAttribute attribute: String) {
