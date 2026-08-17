@@ -1,12 +1,17 @@
 import Foundation
 
+private enum BootConfigurationAlternateKeys: String, CodingKey {
+    case tonapiMainnetHost
+}
+
 extension BootConfiguration {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let alternateContainer = try? decoder.container(keyedBy: BootConfigurationAlternateKeys.self)
         let empty = BootConfiguration.empty
 
         tonapiV2Endpoint = (try? container.decode(String.self, forKey: .tonapiV2Endpoint))
-            ?? (try? container.decode(String.self, forKey: .tonapiMainnetHost))
+            ?? (try? alternateContainer?.decode(String.self, forKey: .tonapiMainnetHost))
             ?? empty.tonapiV2Endpoint
         tonapiTestnetHost = (try? container.decode(String.self, forKey: .tonapiTestnetHost)) ?? empty.tonapiTestnetHost
         tonAPISSEEndpoint = (try? container.decode(String.self, forKey: .tonAPISSEEndpoint)) ?? empty.tonAPISSEEndpoint
@@ -54,7 +59,6 @@ extension BootConfiguration {
 
     enum CodingKeys: String, CodingKey {
         case tonapiV2Endpoint
-        case tonapiMainnetHost
         case tonapiTestnetHost
         case tonAPISSEEndpoint = "tonapi_sse_endpoint"
         case tonAPISSEEndpointV2 = "tonapi_sse_endpoint_v2"
