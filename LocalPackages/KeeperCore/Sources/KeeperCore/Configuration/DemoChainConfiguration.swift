@@ -32,8 +32,20 @@ public enum DemoChainConfiguration {
     }
 
     private static func normalizedBaseURL(from raw: String?) -> String? {
-        raw?
+        guard let raw else { return nil }
+
+        let trimmed = raw
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+
+        guard
+            let url = URL(string: trimmed),
+            let host = url.host,
+            !host.isEmpty
+        else {
+            return nil
+        }
+
+        return trimmed
     }
 }
