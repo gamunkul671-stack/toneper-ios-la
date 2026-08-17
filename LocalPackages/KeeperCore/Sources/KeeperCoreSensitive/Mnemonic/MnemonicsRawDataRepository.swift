@@ -185,6 +185,8 @@ extension MnemonicsRawDataRepository: MnemonicsRepositoryV2 {
         switch status {
         case errSecSuccess:
             break
+        case errSecItemNotFound:
+            return [:]
         default:
             logger.e("Failed to read all mnemonics from keychain. status=\(status)")
             throw .reading(

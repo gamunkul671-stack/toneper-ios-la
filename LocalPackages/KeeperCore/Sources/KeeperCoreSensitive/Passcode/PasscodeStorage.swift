@@ -258,10 +258,20 @@ private extension PasscodeStorage {
 
     private func createWrapKeyAccessControl() throws(Error) -> SecAccessControl {
         var error: Unmanaged<CFError>?
+        let context = LAContext()
+        if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil),
+           let accessControl = SecAccessControlCreateWithFlags(
+               kCFAllocatorDefault,
+               kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+               .biometryAny,
+               &error
+           ) {
+            return accessControl
+        }
         guard let accessControl = SecAccessControlCreateWithFlags(
             kCFAllocatorDefault,
             kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            .biometryAny,
+            [],
             &error
         ) else {
             throw .unexpectedStatus(osStatus(from: error))

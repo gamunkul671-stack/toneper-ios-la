@@ -175,7 +175,7 @@ private extension MnemonicsVault {
         return TKKeychainQuery(
             item: .genericPassword(service: service, account: .passwordKey),
             accessGroup: nil,
-            biometry: .any,
+            biometry: .none,
             accessible: .whenUnlockedThisDeviceOnly
         )
     }

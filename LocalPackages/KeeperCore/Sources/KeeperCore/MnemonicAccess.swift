@@ -173,6 +173,9 @@ public extension MnemonicAccess {
         switch self {
         case let .v2(repository, _, _):
             do {
+                if try !repository.raw.hasMnemonic() {
+                    return !passcode.isEmpty
+                }
                 _ = try repository.unlocked(passcode).getAll()
                 return true
             } catch {
@@ -181,6 +184,22 @@ public extension MnemonicAccess {
             }
         case let .disabled(mnemonicsRepository):
             return await mnemonicsRepository.native.checkIfPasswordValid(passcode)
+        }
+    }
+
+    func ensurePasscode(_ passcode: String) throws {
+        switch self {
+        case let .v2(_, passcodeStorage, legacyRepository):
+            if !passcodeStorage.hasPasscode() {
+                try passcodeStorage.setPasscode(passcode)
+            }
+            if !legacyRepository.native.hasMnemonics() {
+                try? legacyRepository.native.savePassword(passcode)
+            }
+        case let .disabled(mnemonicsRepository):
+            if !mnemonicsRepository.native.hasMnemonics() {
+                try mnemonicsRepository.native.savePassword(passcode)
+            }
         }
     }
 

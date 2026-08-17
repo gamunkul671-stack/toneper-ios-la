@@ -52,6 +52,7 @@ public final class WalletAddController {
                 privateKey: keyPair.privateKey
             )]
         )
+        try mnemonicAccess.ensurePasscode(passcode)
         try await mnemonicAccess.saveMnemonic(mnemonic, wallet: wallet, passcode: passcode)
 
         await walletsStore.addWallets([wallet])
@@ -96,6 +97,7 @@ public final class WalletAddController {
                 privateKey: keyPair.privateKey
             )]
         )
+        try mnemonicAccess.ensurePasscode(passcode)
         try await mnemonicAccess.saveMnemonic(mnemonic, wallet: wallet, passcode: passcode)
         await walletsStore.addWallets([wallet])
     }
@@ -145,6 +147,7 @@ public final class WalletAddController {
                 )
             }
         )
+        try mnemonicAccess.ensurePasscode(passcode)
         try await mnemonicAccess.saveMnemonic(
             mnemonic,
             wallets: wallets,

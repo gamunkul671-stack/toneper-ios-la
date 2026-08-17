@@ -60,8 +60,20 @@ private extension CreateWalletCoordinator {
                 })
             },
             onCreate: { [weak self] passcode in
+                guard let self else { return }
+                do {
+                    try self.walletsUpdateAssembly.secureAssembly.mnemonicAccess.ensurePasscode(passcode)
+                } catch {
+                    Log.e("Failed to store passcode", extraInfo: [
+                        "error": error.localizedDescription,
+                    ])
+                    ToastPresenter.showToast(configuration: .defaultConfiguration(
+                        text: "Failed to save passcode. Try again."
+                    ))
+                    return
+                }
                 let phrase = TonSwift.Mnemonic.mnemonicNew()
-                self?.openBackupIntro(
+                self.openBackupIntro(
                     router: router,
                     animated: true,
                     passcode: passcode,
@@ -136,6 +148,11 @@ private extension CreateWalletCoordinator {
                         "error": error.localizedDescription,
                     ])
                     trace.setValue("fail", forAttribute: "result")
+                    await MainActor.run {
+                        ToastPresenter.showToast(configuration: .defaultConfiguration(
+                            text: "Failed to create wallet. Try again."
+                        ))
+                    }
                 }
             }
         }
