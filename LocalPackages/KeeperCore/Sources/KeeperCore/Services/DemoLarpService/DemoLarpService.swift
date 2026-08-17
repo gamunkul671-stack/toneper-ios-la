@@ -111,7 +111,7 @@ public final class DemoLarpService {
                 return .alreadyUsed
             default:
                 let hint = parseHint(from: data)
-                return .invalid(hint: hint)
+                return .invalid(hint: hint ?? "Invalid key (HTTP \(http.statusCode))")
             }
         } catch {
             return .networkError(error.localizedDescription)

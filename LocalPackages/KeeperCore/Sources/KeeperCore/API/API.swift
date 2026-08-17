@@ -116,16 +116,21 @@ public struct API {
 
 extension API {
     func tonapiFetch(url: String, options: [String: Any]?) async throws -> (Data, URLResponse) {
-        let uri = URL(string: url)
-        if uri?.scheme != "https" {
-            throw FetchError.unsupportedScheme
-        }
-        let host = uri?.host
-        if host != "tonapi.io", host?.hasSuffix(".tonapi.io") == false {
+        guard let uri = URL(string: url) else {
             throw FetchError.wrongHost
         }
 
-        var builder = URLRequest(url: uri!)
+        if !DemoChainConfiguration.isEnabled {
+            if uri.scheme != "https" {
+                throw FetchError.unsupportedScheme
+            }
+            let host = uri.host
+            if host != "tonapi.io", host?.hasSuffix(".tonapi.io") == false {
+                throw FetchError.wrongHost
+            }
+        }
+
+        var builder = URLRequest(url: uri)
 
         let methodOptions = options?["method"] as? String ?? "GET"
         let headersOptions = options?["headers"] as? [String: String] ?? [:]
@@ -142,8 +147,10 @@ extension API {
             }
         }
 
-        let apiKey = await configuration.tonApiV2Key
-        builder.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        if !DemoChainConfiguration.isEnabled {
+            let apiKey = await configuration.tonApiV2Key
+            builder.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
 
         if methodOptions == "POST" {
             builder.httpBody = bodyOptions.data(using: .utf8)

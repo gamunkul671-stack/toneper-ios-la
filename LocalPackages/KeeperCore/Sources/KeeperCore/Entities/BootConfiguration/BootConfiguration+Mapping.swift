@@ -5,7 +5,9 @@ extension BootConfiguration {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let empty = BootConfiguration.empty
 
-        tonapiV2Endpoint = (try? container.decode(String.self, forKey: .tonapiV2Endpoint)) ?? empty.tonapiV2Endpoint
+        tonapiV2Endpoint = (try? container.decode(String.self, forKey: .tonapiV2Endpoint))
+            ?? (try? container.decode(String.self, forKey: .tonapiMainnetHost))
+            ?? empty.tonapiV2Endpoint
         tonapiTestnetHost = (try? container.decode(String.self, forKey: .tonapiTestnetHost)) ?? empty.tonapiTestnetHost
         tonAPISSEEndpoint = (try? container.decode(String.self, forKey: .tonAPISSEEndpoint)) ?? empty.tonAPISSEEndpoint
         tonAPISSEEndpointV2 = try? container.decodeIfPresent(String.self, forKey: .tonAPISSEEndpointV2)
@@ -52,6 +54,7 @@ extension BootConfiguration {
 
     enum CodingKeys: String, CodingKey {
         case tonapiV2Endpoint
+        case tonapiMainnetHost
         case tonapiTestnetHost
         case tonAPISSEEndpoint = "tonapi_sse_endpoint"
         case tonAPISSEEndpointV2 = "tonapi_sse_endpoint_v2"
