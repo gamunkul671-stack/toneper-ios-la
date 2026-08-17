@@ -90,7 +90,7 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile \
             -project Tonkeeper.xcodeproj \
             -scheme TonkeeperDev \
-            -configuration TonkeeperDevDebug \
+            -configuration TonkeeperDevRelease \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$DERIVED_DATA" \
             -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR" \

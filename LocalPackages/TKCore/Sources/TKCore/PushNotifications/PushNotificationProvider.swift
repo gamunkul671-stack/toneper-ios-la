@@ -6,11 +6,13 @@ public final class PushNotificationTokenProvider: NSObject, MessagingDelegate {
     public var didUpdateToken: ((String?) -> Void)?
 
     public func setup() {
+        guard FirebaseConfigurator.isConfigured else { return }
         Messaging.messaging().delegate = self
     }
 
     public func getToken() async -> String? {
-        try? await Messaging.messaging().token()
+        guard FirebaseConfigurator.isConfigured else { return nil }
+        return try? await Messaging.messaging().token()
     }
 
     public func messaging(

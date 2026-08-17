@@ -7,6 +7,7 @@
 
 import App
 import TKCoordinator
+import TKCore
 import TKFeatureFlags
 import TKUIKit
 import UIKit
@@ -23,11 +24,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = (scene as? UIWindowScene) else { return }
         TKDevPreferencesManager.shared.showsTouches = TKAppPreferences.showTouches
         let window = TKWindow(windowScene: windowScene)
+        let remoteConfig: any RemoteConfigProvider = FirebaseConfigurator.isConfigured
+            ? TKFirebaseRemoteConfigProvider(requestTimeoutMs: 1500)
+            : DisabledRemoteConfigProvider()
         let coordinator = App.LaunchCoordinator(
             router: TKCoordinator.WindowRouter(window: window),
-            remoteConfig: TKFirebaseRemoteConfigProvider(
-                requestTimeoutMs: 1500
-            )
+            remoteConfig: remoteConfig
         )
 
         if let deeplink = connectionOptions.urlContexts.first?.url.absoluteString {

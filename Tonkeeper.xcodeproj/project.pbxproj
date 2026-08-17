@@ -764,7 +764,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\ncp \"${SRCROOT}/Tonkeeper/Resources/Firebase/Tonkeeper/GoogleService-Info.plist\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\n";
+			shellScript = "set -e\nFOLDER=\"Tonkeeper\"\ncase \"${CONFIGURATION}\" in\n  TonkeeperDevDebug|TonkeeperDevRelease) FOLDER=\"TonkeeperDev\" ;;\n  TonkeeperXDebug) FOLDER=\"TonkeeperXDebug\" ;;\n  TonkeeperXRelease) FOLDER=\"TonkeeperXRelease\" ;;\n  TonkeeperUKDebug|TonkeeperUKRelease) FOLDER=\"TonkeeperUK\" ;;\nesac\nSOURCE=\"${SRCROOT}/Tonkeeper/Resources/Firebase/${FOLDER}/GoogleService-Info.plist\"\nDEFAULT=\"${SRCROOT}/Tonkeeper/Resources/Firebase/Tonkeeper/GoogleService-Info.plist\"\nif [ ! -f \"${SOURCE}\" ]; then SOURCE=\"${DEFAULT}\"; fi\nmkdir -p \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\ncp \"${SOURCE}\" \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

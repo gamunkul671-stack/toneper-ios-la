@@ -1,5 +1,6 @@
 import Aptabase
 import Foundation
+import TKLogging
 
 public final class AptabaseConfigurator {
     public static let configurator = AptabaseConfigurator()
@@ -9,6 +10,10 @@ public final class AptabaseConfigurator {
     public func configure(
         sendStatsImmediately: Bool?
     ) {
+        guard let appKey = InfoProvider.aptabaseKey(), !appKey.isEmpty else {
+            Log.w("Aptabase skipped: APTABASE_KEY missing from Info.plist")
+            return
+        }
         let endpoint = InfoProvider.aptabaseEndpoint()
         let initOptions: InitOptions
         if let sendStatsImmediately {
@@ -22,7 +27,7 @@ public final class AptabaseConfigurator {
             )
         }
         Aptabase.shared.initialize(
-            appKey: InfoProvider.aptabaseKey()!,
+            appKey: appKey,
             with: initOptions
         )
     }
