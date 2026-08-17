@@ -22,6 +22,7 @@ public final class BackgroundUpdate {
     }
 
     public func start() {
+        guard !DemoChainConfiguration.isEnabled else { return }
         guard let wallet = try? walletStore.activeWallet else { return }
         start(for: wallet)
     }
@@ -31,7 +32,10 @@ public final class BackgroundUpdate {
     }
 
     public func getState(wallet: Wallet) -> BackgroundUpdateConnectionState {
-        walletBackgroundUpdates[wallet]?.state ?? .connecting
+        if DemoChainConfiguration.isEnabled {
+            return .connected
+        }
+        return walletBackgroundUpdates[wallet]?.state ?? .connecting
     }
 
     public func addEventObserver<T: AnyObject>(
@@ -81,6 +85,7 @@ public final class BackgroundUpdate {
     }
 
     private func start(for wallet: Wallet) {
+        guard !DemoChainConfiguration.isEnabled else { return }
         if let updater = walletBackgroundUpdates[wallet] {
             updater.start()
         } else {

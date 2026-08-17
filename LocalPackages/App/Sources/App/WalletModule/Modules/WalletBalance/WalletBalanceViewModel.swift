@@ -957,6 +957,24 @@ final class WalletBalanceViewModelImplementation:
     }
 
     func createConnectionStatusModel(backgroundUpdateState: BackgroundUpdateConnectionState, isLoading: Bool) -> BalanceHeaderBalanceConnectionStatusView.Model? {
+        if DemoChainConfiguration.isEnabled {
+            if isLoading {
+                return BalanceHeaderBalanceConnectionStatusView.Model(
+                    title: TKLocales.ConnectionStatus.updating,
+                    titleColor: .Text.secondary,
+                    isLoading: true
+                )
+            }
+            if backgroundUpdateState == .noConnection {
+                return BalanceHeaderBalanceConnectionStatusView.Model(
+                    title: TKLocales.ConnectionStatus.noInternet,
+                    titleColor: .Accent.orange,
+                    isLoading: false
+                )
+            }
+            return nil
+        }
+
         switch (backgroundUpdateState, isLoading) {
         case (.connecting, _):
             return BalanceHeaderBalanceConnectionStatusView.Model(
