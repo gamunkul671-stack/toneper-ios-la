@@ -2,6 +2,9 @@
  * LARP demo-chain — mirrors Android SettingsViewModel + demo server (faucet, larp-activate).
  */
 (function () {
+  /** Same as iOS `LarpFeatureFlags.licenseRequired` / Android LICENSE_DISABLED */
+  const LICENSE_REQUIRED = false;
+
   const STORAGE = {
     key: "tonkeeper_larp_key_v1",
     activated: "tonkeeper_larp_activated_v1",
@@ -82,6 +85,9 @@
   }
 
   function isActivated() {
+    if (!LICENSE_REQUIRED) {
+      return Boolean(demoBaseUrl) || read(STORAGE.activated) === "1";
+    }
     return read(STORAGE.activated) === "1" && isValidKey(getKey());
   }
 
@@ -161,6 +167,14 @@
   }
 
   async function activateKey() {
+    if (!LICENSE_REQUIRED) {
+      await loadDemoConfig();
+      setActivated(true);
+      setEnabled(true);
+      setResult("Demo LARP enabled (no key)");
+      renderLarp();
+      return;
+    }
     const input = document.getElementById("larpKeyInput");
     const key = normalizeKey(input?.value || getKey());
     if (!isValidKey(key)) {

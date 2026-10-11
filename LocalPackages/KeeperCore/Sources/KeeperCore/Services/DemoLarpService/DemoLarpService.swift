@@ -104,6 +104,10 @@ public final class DemoLarpService {
     }
 
     public func activateLicense(key: String) async -> ActivationResult {
+        if !LarpFeatureFlags.licenseRequired {
+            larpRepository.setDemoLarpLicenseActivated(true)
+            return .success
+        }
         let base = DemoChainConfiguration.baseURL
         guard !base.isEmpty else {
             return .networkError("Demo server is not configured")
@@ -184,9 +188,11 @@ public final class DemoLarpService {
             "token": option.faucetToken,
             "amount": NSDecimalNumber(decimal: amount).stringValue,
         ]
-        let larpKey = larpRepository.demoLarpLicenseKey
-        if !larpKey.isEmpty {
-            payload["larpKey"] = larpKey
+        if LarpFeatureFlags.licenseRequired {
+            let larpKey = larpRepository.demoLarpLicenseKey
+            if !larpKey.isEmpty {
+                payload["larpKey"] = larpKey
+            }
         }
 
         do {
@@ -197,7 +203,7 @@ public final class DemoLarpService {
             }
             guard (200 ..< 300).contains(http.statusCode) else {
                 let message = parseErrorMessage(from: data) ?? "Mint failed (HTTP \(http.statusCode))"
-                if shouldClearLicense(for: data) {
+                if LarpFeatureFlags.licenseRequired, shouldClearLicense(for: data) {
                     larpRepository.clearDemoLarpLicense()
                 }
                 return .failure(message)
@@ -234,8 +240,10 @@ public final class DemoLarpService {
             payload["nftCollectionAddress"] = collectionAddress
         }
         if let description = params.description, !description.isEmpty { payload["nftDescription"] = description }
-        let larpKey = larpRepository.demoLarpLicenseKey
-        if !larpKey.isEmpty { payload["larpKey"] = larpKey }
+        if LarpFeatureFlags.licenseRequired {
+            let larpKey = larpRepository.demoLarpLicenseKey
+            if !larpKey.isEmpty { payload["larpKey"] = larpKey }
+        }
 
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)

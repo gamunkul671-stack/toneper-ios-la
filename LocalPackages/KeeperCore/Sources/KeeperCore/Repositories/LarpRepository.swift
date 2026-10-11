@@ -15,7 +15,10 @@ public final class LarpRepository {
     }
 
     public var isDemoLarpLicenseActivated: Bool {
-        defaults.bool(forKey: Key.licenseActivated) && !demoLarpLicenseKey.isEmpty
+        if !LarpFeatureFlags.licenseRequired {
+            return DemoChainConfiguration.isEnabled
+        }
+        return defaults.bool(forKey: Key.licenseActivated) && !demoLarpLicenseKey.isEmpty
     }
 
     public var demoLarpLicenseKey: String {

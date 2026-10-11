@@ -19,12 +19,21 @@ final class LarpAccessViewController: GenericViewViewController<LarpAccessView> 
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        customView.activateButton.addTarget(self, action: #selector(activateTapped), for: .touchUpInside)
+        if !LarpFeatureFlags.licenseRequired {
+            title = "LARP"
+            customView.keyField.isHidden = true
+            customView.activateButton.isHidden = true
+            customView.serverLabel.text = DemoChainConfiguration.isEnabled
+                ? "Demo chain (no key): \(DemoChainConfiguration.baseURL)"
+                : "Demo server is not configured"
+            return
+        }
         title = "Activate LARP key"
         customView.keyField.text = demoLarpService.storedLicenseKey
         customView.serverLabel.text = DemoChainConfiguration.isEnabled
             ? "Server: \(DemoChainConfiguration.baseURL)"
             : "Demo server is not configured"
-        customView.activateButton.addTarget(self, action: #selector(activateTapped), for: .touchUpInside)
     }
 
     @objc

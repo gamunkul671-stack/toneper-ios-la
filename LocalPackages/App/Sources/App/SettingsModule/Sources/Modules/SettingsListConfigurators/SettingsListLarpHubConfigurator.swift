@@ -16,16 +16,17 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
     init() {}
 
     func getInitialState() -> SettingsListState {
-        SettingsListState(sections: [
-            SettingsListSection.listItems(
-                SettingsListItemsSection(items: [
-                    .listItem(createCurrencyItem()),
-                    .listItem(createImportNftItem()),
-                    .listItem(createManualNftItem()),
-                    .listItem(createClearBalancesItem()),
-                    .listItem(createClearKeyItem()),
-                ])
-            ),
+        var items: [SettingsListItem] = [
+            .listItem(createCurrencyItem()),
+            .listItem(createImportNftItem()),
+            .listItem(createManualNftItem()),
+            .listItem(createClearBalancesItem()),
+        ]
+        if LarpFeatureFlags.licenseRequired {
+            items.append(.listItem(createClearKeyItem()))
+        }
+        return SettingsListState(sections: [
+            SettingsListSection.listItems(SettingsListItemsSection(items: items)),
         ])
     }
 
