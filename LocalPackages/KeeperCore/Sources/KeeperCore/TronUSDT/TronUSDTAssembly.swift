@@ -55,6 +55,14 @@ public final class TronUSDTAssembly {
         TronBalanceServiceImplementation(api: tronApi)
     }
 
+    public func walletConfigurator() -> TronWalletConfigurator {
+        TronWalletConfigurator(
+            walletsStore: storesAssembly.walletsStore,
+            mnemonicAccess: secureAssembly.mnemonicAccess,
+            configurationAssembly: configurationAssembly
+        )
+    }
+
     public private(set) lazy var tronUsdtApi: TronUSDTAPI = TronUSDTAPI(
         tronApi: tronApi,
         batteryAPI: batteryAPIAssembly.api,

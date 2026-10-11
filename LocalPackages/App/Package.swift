@@ -48,6 +48,8 @@ let package = Package(
         .package(path: "../AppModules/AppUI"),
         .package(path: "../AppModules/Stories"),
         .package(path: "../AppModules/SignRaw"),
+        .package(path: "../AppModules/DisconnectDappToast"),
+        .package(path: "../TKLottieWebView"),
         .package(url: "https://github.com/ton-org/kit-ios.git", exact: "1.0.1"),
     ],
     targets: [
@@ -69,6 +71,8 @@ let package = Package(
                 .product(name: "AppUI", package: "AppUI"),
                 .product(name: "Stories", package: "Stories"),
                 .product(name: "SignRaw", package: "SignRaw"),
+                .product(name: "DisconnectDappToast", package: "DisconnectDappToast"),
+                .product(name: "TKLottieWebView", package: "TKLottieWebView"),
                 .product(name: "TKAppInfo", package: "TKAppInfo"),
                 .product(name: "TKLogging", package: "TKLogging"),
                 .product(name: "TonSwift", package: "ton-swift"),
