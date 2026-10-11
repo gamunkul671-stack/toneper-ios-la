@@ -4,64 +4,148 @@ import KeeperCore
 import TKCore
 import TKUIKit
 
+enum HomeBannersViewState {
+    case idle
+    case loading(data: [BannerItem]?, task: Task<Void, Never>)
+    case loaded([BannerItem])
+
+    var items: [BannerItem] {
+        switch self {
+        case .idle:
+            []
+        case let .loading(data, _):
+            data ?? []
+        case let .loaded(items):
+            items
+        }
+    }
+
+    var hasAnswered: Bool {
+        switch self {
+        case .idle:
+            false
+        case let .loading(data, _):
+            data != nil
+        case .loaded:
+            true
+        }
+    }
+}
+
 @MainActor
 final class WalletBalanceHomeBannersViewModel: ObservableObject {
-    @Published private(set) var bannerItems: [BannerItem] = []
-    @Published private(set) var bannerItemsRevision = 0
-    @Published private(set) var isSectionVisible = false
-    @Published private(set) var sectionHeight = WalletBalanceHomeBannersLayout.height(remainingCount: 0)
+    @Published private(set) var state: HomeBannersViewState = .idle
+    @Published private(set) var sectionHeight: CGFloat
+    @Published private(set) var isSectionVisible: Bool
 
-    var onOpenDeeplink: ((Deeplink) -> Void)?
+    var onOpenDeeplink: ((_ deeplink: Deeplink, _ utm: UtmParameters) -> Void)?
     var onOpenLink: ((URL) -> Void)?
     var onSectionVisibilityChanged: ((_ isVisible: Bool) -> Void)?
     var onSectionHeightChanged: ((_ height: CGFloat) -> Void)?
 
+    private(set) var wallet: Wallet
+
+    private var scopeWalletId: String? {
+        wallet.multichainWalletState?.walletId
+    }
+
     private let homeBannersStore: HomeBannersStore
+    private let homeBannersLoader: HomeBannersLoader
     private let deeplinkParser: DeeplinkParser
     private let analyticsProvider: AnalyticsProvider
 
-    /// Banner ids already reported during the current on-screen appearance.
-    /// Both sets are cleared in `handleBannersDisappeared`, so each appearance
-    /// reports at most one view and one click per banner (keeping views and
-    /// clicks symmetric for CTR).
     private var shownBannerIDs = Set<String>()
     private var clickedBannerIDs = Set<String>()
 
     init(
+        wallet: Wallet,
+        walletsStore: WalletsStore,
         homeBannersStore: HomeBannersStore,
+        homeBannersLoader: HomeBannersLoader,
         deeplinkParser: DeeplinkParser,
         analyticsProvider: AnalyticsProvider
     ) {
+        self.wallet = wallet
         self.homeBannersStore = homeBannersStore
+        self.homeBannersLoader = homeBannersLoader
         self.deeplinkParser = deeplinkParser
         self.analyticsProvider = analyticsProvider
+        let cachedCount = homeBannersStore.visibleBanners(for: wallet).count
+        sectionHeight = WalletBalanceHomeBannersLayout.height(remainingCount: cachedCount)
+        isSectionVisible = cachedCount > 0
 
-        homeBannersStore.addObserver(self) { [weak self] _, event in
-            guard let self else { return }
-            Task { @MainActor in
-                switch event {
-                case let .didUpdateBannersData(banners):
-                    self.reloadBannerItems(banners)
-                case let .didUpdateVisibleBanners(banners):
-                    self.updateSectionHeight(remainingCount: banners.count)
-                    self.updateSectionVisibility(isVisible: !banners.isEmpty)
+        homeBannersStore.addObserver(self) { observer, event in
+            switch event {
+            case .didUpdateBanners:
+                Task { @MainActor in
+                    observer.refreshBannerItems()
                 }
+            case .didDismissBanner:
+                break
             }
-        } onRegistered: { [weak self] in
-            guard let self else { return }
-            let banners = self.homeBannersStore.visibleBanners()
+        }
+
+        walletsStore.addObserver(self) { observer, event in
             Task { @MainActor in
-                self.reloadBannerItems(banners)
+                observer.didGetWalletsStoreEvent(event)
             }
         }
     }
 
-    func dismissBanner(_ item: BannerItem, remainingCount: Int) {
-        updateSectionHeight(remainingCount: remainingCount)
-
-        Task {
-            await homeBannersStore.dismissBanner(id: item.id)
+    private func didGetWalletsStoreEvent(_ event: WalletsStore.Event) {
+        switch event {
+        case let .didUpdateWalletMetaData(wallet),
+             let .didUpdateWalletMultichain(wallet):
+            adopt(wallet: wallet)
+        default:
+            break
         }
+    }
+
+    private func adopt(wallet: Wallet) {
+        guard self.wallet == wallet else { return }
+        let previousScopeWalletId = scopeWalletId
+        self.wallet = wallet
+        guard previousScopeWalletId != scopeWalletId else { return }
+
+        restart()
+    }
+
+    func startLoadIfNeeded() {
+        guard case .idle = state else { return }
+        startLoad()
+    }
+
+    func loadIfNeeded() async {
+        startLoadIfNeeded()
+        guard case let .loading(_, task) = state else { return }
+        await task.value
+    }
+
+    private func restart() {
+        if case let .loading(_, task) = state {
+            task.cancel()
+        }
+        startLoad()
+    }
+
+    private func startLoad() {
+        let cached = visibleBannerItems()
+        let data: [BannerItem]? = cached.isEmpty ? nil : cached
+        let loader = homeBannersLoader
+        let scope = WalletScope.walletId(scopeWalletId)
+        let task = Task { [weak self] in
+            await loader.loadBanners(scope: scope, force: false)
+            guard !Task.isCancelled else { return }
+            self?.finishLoading()
+        }
+        setState(.loading(data: data, task: task))
+    }
+
+    func dismissBanner(_ item: BannerItem, remainingCount: Int) {
+        homeBannersStore.dismissBanner(id: item.id, walletId: wallet.id)
+        updateSectionHeight(remainingCount: remainingCount)
+        updateSectionVisibility(isVisible: remainingCount > 0)
     }
 
     func handleBannersDisappeared() {
@@ -82,24 +166,47 @@ final class WalletBalanceHomeBannersViewModel: ObservableObject {
     private static func actionType(for deeplink: Deeplink?) -> BannerActionType {
         switch deeplink {
         case .battery: return .battery
-        case .deposit, .buyTon: return .deposit
+        case .deposit: return .deposit
         case .withdraw: return .withdraw
         case .swap: return .swap
         case .staking, .pool: return .staking
         case .transfer: return .send
         case .trading, .tradeAsset: return .trade
-        case .exchange: return .exchange
         case .dapp, .browser: return .dapp
         default: return .other
         }
     }
 
-    private func reloadBannerItems(_ banners: [HomeBanner]) {
-        let bannerItems = Array(banners.compactMap(mapBannerItem).reversed())
-        self.bannerItems = bannerItems
-        bannerItemsRevision += 1
-        updateSectionHeight(remainingCount: bannerItems.count)
-        updateSectionVisibility(isVisible: !bannerItems.isEmpty)
+    private func finishLoading() {
+        setState(.loaded(visibleBannerItems()))
+    }
+
+    private func refreshBannerItems() {
+        switch state {
+        case .idle:
+            return
+        case let .loading(data, task):
+            guard data != nil else { return }
+            setState(.loading(data: visibleBannerItems(), task: task))
+        case .loaded:
+            setState(.loaded(visibleBannerItems()))
+        }
+    }
+
+    private func visibleBannerItems() -> [BannerItem] {
+        Array(homeBannersStore.visibleBanners(for: wallet).compactMap(mapBannerItem).reversed())
+    }
+
+    private func setState(_ state: HomeBannersViewState) {
+        self.state = state
+        updateSectionHeight(remainingCount: state.items.count)
+        updateSectionVisibility(isVisible: !state.items.isEmpty)
+    }
+
+    private func updateSectionVisibility(isVisible: Bool) {
+        guard isSectionVisible != isVisible else { return }
+        isSectionVisible = isVisible
+        onSectionVisibilityChanged?(isVisible)
     }
 
     private func updateSectionHeight(remainingCount: Int) {
@@ -107,12 +214,6 @@ final class WalletBalanceHomeBannersViewModel: ObservableObject {
         guard self.sectionHeight != sectionHeight else { return }
         self.sectionHeight = sectionHeight
         onSectionHeightChanged?(sectionHeight)
-    }
-
-    private func updateSectionVisibility(isVisible: Bool) {
-        guard isSectionVisible != isVisible else { return }
-        isSectionVisible = isVisible
-        onSectionVisibilityChanged?(isVisible)
     }
 
     private func mapBannerItem(_ banner: HomeBanner) -> BannerItem? {
@@ -125,7 +226,7 @@ final class WalletBalanceHomeBannersViewModel: ObservableObject {
                     let deeplink = try? self.deeplinkParser.parse(string: url.absoluteString)
                     self.handleBannerClick(id: banner.id, action: Self.actionType(for: deeplink))
                     guard let deeplink else { return }
-                    self.onOpenDeeplink?(deeplink)
+                    self.onOpenDeeplink?(deeplink, UtmParameters(link: url.absoluteString))
                 }
             case let .link(url):
                 return { [weak self] in

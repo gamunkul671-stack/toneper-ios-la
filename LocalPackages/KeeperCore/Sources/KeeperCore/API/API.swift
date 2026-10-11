@@ -1,10 +1,11 @@
 import BigInt
 import Foundation
 import OpenAPIRuntime
+import TKLogging
 import TonAPI
 import TonSwift
 
-public enum FetchError: Error {
+enum FetchError: Error {
     case wrongHost
     case unsupportedScheme
 }
@@ -22,10 +23,7 @@ struct MainnetAPIHostProvider: APIHostProvider {
 
     var basePath: String {
         get async {
-            let endpoint = await configuration.tonapiV2Endpoint
-            if !endpoint.isEmpty { return endpoint }
-            if DemoChainConfiguration.isEnabled { return DemoChainConfiguration.baseURL }
-            return endpoint
+            await configuration.tonapiV2Endpoint
         }
     }
 }
@@ -39,32 +37,12 @@ struct TestnetAPIHostProvider: APIHostProvider {
 
     var basePath: String {
         get async {
-            let endpoint = await configuration.tonapiTestnetHost
-            if !endpoint.isEmpty { return endpoint }
-            if DemoChainConfiguration.isEnabled { return DemoChainConfiguration.baseURL }
-            return endpoint
+            await configuration.tonapiTestnetHost
         }
     }
 }
 
-struct TetraAPIHostProvider: APIHostProvider {
-    private let configuration: Configuration
-
-    init(configuration: Configuration) {
-        self.configuration = configuration
-    }
-
-    var basePath: String {
-        get async {
-            let endpoint = await configuration.tetraHost
-            if !endpoint.isEmpty { return endpoint }
-            if DemoChainConfiguration.isEnabled { return DemoChainConfiguration.baseURL }
-            return endpoint
-        }
-    }
-}
-
-public struct API {
+struct API {
     private let hostProvider: APIHostProvider
     private let urlSession: URLSession
     private let configuration: Configuration
@@ -88,29 +66,38 @@ public struct API {
         return requestCreationQueue.sync {
             TonAPIAPI.basePath = hostUrl
             var request = requestCreation()
-            if !DemoChainConfiguration.isEnabled, !apiKey.isEmpty {
-                request = request.addHeader(name: "Authorization", value: "Bearer \(apiKey)")
-            }
+            request = request.addHeader(name: "Authorization", value: "Bearer \(apiKey)")
             return request
         }
     }
 
-    enum Error: Swift.Error {
-        case failed
-    }
-
+    /// Only 429 is retried: the gateway rejects before processing, so a repeat is safe even for a
+    /// broadcast. A 5xx or a transport failure leaves the outcome unknown and reaches the caller.
     @discardableResult
-    private func performRequest<T>(request: RequestBuilder<T>, count: Int = 0, delay: UInt64 = 500_000_000) async throws -> Response<T> {
+    private func performRequest<T>(request: RequestBuilder<T>, attempt: Int = 0) async throws -> Response<T> {
         do {
             return try await request.execute()
         } catch {
             if let errorResponse = error as? ErrorResponse {
                 switch errorResponse {
-                case let .error(statusCode, _, _, _):
+                case let .error(statusCode, _, response, _):
                     if statusCode == 429 {
-                        try await Task.sleep(nanoseconds: delay * UInt64(count))
+                        guard attempt < TonAPIRateLimitBackoff.maxRetryCount else {
+                            Log.tonAPI.w("rate limited request out of retry attempts", extraInfo: [
+                                "path": response?.url?.path ?? "-",
+                                "attempts": "\(attempt + 1)",
+                            ])
+                            throw errorResponse
+                        }
+                        let delay = TonAPIRateLimitBackoff.delayNanoseconds(attempt: attempt)
+                        Log.tonAPI.w("rate limited request retrying after cooldown", extraInfo: [
+                            "path": response?.url?.path ?? "-",
+                            "attempt": "\(attempt + 1)",
+                            "delayMs": "\(delay / 1_000_000)",
+                        ])
+                        try await Task.sleep(nanoseconds: delay)
                         try Task.checkCancellation()
-                        return try await performRequest(request: request, count: count + 1, delay: delay)
+                        return try await performRequest(request: request, attempt: attempt + 1)
                     }
                     throw errorResponse
                 }
@@ -125,21 +112,16 @@ public struct API {
 
 extension API {
     func tonapiFetch(url: String, options: [String: Any]?) async throws -> (Data, URLResponse) {
-        guard let uri = URL(string: url) else {
+        let uri = URL(string: url)
+        if uri?.scheme != "https" {
+            throw FetchError.unsupportedScheme
+        }
+        let host = uri?.host
+        if host != "tonapi.io", host?.hasSuffix(".tonapi.io") == false {
             throw FetchError.wrongHost
         }
 
-        if !DemoChainConfiguration.isEnabled {
-            if uri.scheme != "https" {
-                throw FetchError.unsupportedScheme
-            }
-            let host = uri.host
-            if host != "tonapi.io", host?.hasSuffix(".tonapi.io") == false {
-                throw FetchError.wrongHost
-            }
-        }
-
-        var builder = URLRequest(url: uri)
+        var builder = URLRequest(url: uri!)
 
         let methodOptions = options?["method"] as? String ?? "GET"
         let headersOptions = options?["headers"] as? [String: String] ?? [:]
@@ -156,10 +138,8 @@ extension API {
             }
         }
 
-        if !DemoChainConfiguration.isEnabled {
-            let apiKey = await configuration.tonApiV2Key
-            builder.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        }
+        let apiKey = await configuration.tonApiV2Key
+        builder.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
 
         if methodOptions == "POST" {
             builder.httpBody = bodyOptions.data(using: .utf8)
@@ -188,7 +168,6 @@ extension API {
         let request = try await createRequest {
             AccountsAPI.getAccountJettonsBalancesWithRequestBuilder(
                 accountId: address.toRaw(),
-
                 currencies: currencies.map { $0.code },
                 supportedExtensions: ["custom_payload"]
             )
@@ -233,7 +212,6 @@ extension API {
             AccountsAPI.getAccountEventsWithRequestBuilder(
                 accountId: address.toRaw(),
                 limit: limit,
-
                 subjectOnly: true,
                 beforeLt: beforeLt,
                 startDate: nil,
@@ -264,7 +242,6 @@ extension API {
                 accountId: address.toRaw(),
                 jettonId: jettonMasterAddress.toRaw(),
                 limit: limit,
-
                 beforeLt: beforeLt,
                 startDate: nil,
                 endDate: nil
@@ -324,7 +301,7 @@ extension API {
         return try WalletInfo(wallet: response)
     }
 
-    public func getWalletsByPubkeysBulk(publicKeys: [String], firebaseUserId: String?) async throws -> [(publicKey: String, wallets: [WalletInfo])] {
+    func getWalletsByPubkeysBulk(publicKeys: [String], firebaseUserId: String?) async throws -> [(publicKey: String, wallets: [WalletInfo])] {
         let request = try await createRequest {
             WalletAPI.getWalletsByPublicKeysBulkWithRequestBuilder(
                 request: PubkeysWalletsBulkRequest(publicKeys: publicKeys),
@@ -346,7 +323,6 @@ extension API {
         let request = try await createRequest {
             EmulationAPI.emulateMessageToWalletWithRequestBuilder(
                 emulateMessageToWalletRequest: EmulateMessageToWalletRequest(boc: boc, params: params),
-
                 currency: currency
             )
         }
@@ -354,13 +330,16 @@ extension API {
         return try await performRequest(request: request).body
     }
 
-    func sendTransaction(boc: String) async throws {
-        let request = try await createRequest {
+    func sendTransaction(boc: String, headers: [String: String] = [:]) async throws {
+        var request = try await createRequest {
             BlockchainAPI.sendBlockchainMessageWithRequestBuilder(
                 sendBlockchainMessageRequest: SendBlockchainMessageRequest(
                     boc: boc
                 )
             )
+        }
+        for (name, value) in headers {
+            request = request.addHeader(name: name, value: value)
         }
         try await performRequest(request: request)
     }
@@ -390,7 +369,6 @@ extension API {
         let request = try await createRequest {
             AccountsAPI.getAccountNftItemsWithRequestBuilder(
                 accountId: address.toRaw(),
-
                 collection: collectionAddress?.toRaw(),
                 limit: limit,
                 offset: offset,
@@ -476,10 +454,6 @@ extension API {
 
 extension API {
     func getRates(currencies: [Currency], jettons: [String]) async throws -> Rates {
-        if DemoChainConfiguration.isEnabled {
-            return try await getDemoChainRates(currencies: currencies, jettons: jettons)
-        }
-
         let tokens = ["GRAM", "USDT"] + jettons
         let request = try await createRequest {
             RatesAPI.getRatesWithRequestBuilder(
@@ -493,70 +467,6 @@ extension API {
         return parseResponse(rates: response.rates, jettons: jettons)
     }
 
-    private func getDemoChainRates(currencies: [Currency], jettons: [String]) async throws -> Rates {
-        let base = await hostProvider.basePath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !base.isEmpty else { throw Error.failed }
-
-        let tokens = (["GRAM", "USDT"] + jettons).joined(separator: ",")
-        let currencyCodes = Array(Set(currencies.map(\.code))).joined(separator: ",")
-        var components = URLComponents(string: "\(base)/v2/rates")
-        components?.queryItems = [
-            URLQueryItem(name: "tokens", value: tokens),
-            URLQueryItem(name: "currencies", value: currencyCodes),
-        ]
-        guard let url = components?.url else { throw Error.failed }
-
-        let (data, response) = try await urlSession.data(from: url)
-        guard
-            let http = response as? HTTPURLResponse,
-            (200 ..< 300).contains(http.statusCode),
-            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let ratesObject = json["rates"] as? [String: Any]
-        else {
-            throw Error.failed
-        }
-
-        return parseDemoRatesResponse(ratesObject, jettons: jettons)
-    }
-
-    private func parseDemoRatesResponse(_ rates: [String: Any], jettons: [String]) -> Rates {
-        var tonRates = [Rates.Rate]()
-        var usdtRates = [Rates.Rate]()
-        var jettonsRates = [String: [Rates.Rate]]()
-
-        for (key, value) in rates {
-            guard let entry = value as? [String: Any],
-                  let pricesObject = entry["prices"] as? [String: Any]
-            else { continue }
-
-            let diff24h = entry["diff_24h"] as? [String: String]
-            let mappedRates: [Rates.Rate] = pricesObject.compactMap { priceKey, rawValue -> Rates.Rate? in
-                guard let currency = Currency(code: priceKey) else { return nil }
-                let decimal: Decimal? = {
-                    if let stringValue = rawValue as? String { return Decimal(string: stringValue) }
-                    if let doubleValue = rawValue as? Double { return Decimal(doubleValue) }
-                    if let intValue = rawValue as? Int { return Decimal(intValue) }
-                    return nil
-                }()
-                guard let decimal else { return nil }
-                return Rates.Rate(currency: currency, rate: decimal, diff24h: diff24h?[priceKey])
-            }
-
-            if key.lowercased() == TonInfo.symbol.lowercased() || key.uppercased() == "GRAM" {
-                tonRates = mappedRates
-                continue
-            }
-            if key.lowercased() == "usdt" {
-                usdtRates = mappedRates
-                continue
-            }
-            guard jettons.contains(where: { $0.lowercased() == key.lowercased() }) else { continue }
-            jettonsRates[key] = mappedRates
-        }
-
-        return Rates(ton: tonRates, usdt: usdtRates, jettonRates: jettonsRates)
-    }
-
     private func parseResponse(rates: [String: TonAPI.TokenRates], jettons: [String]) -> Rates {
         var tonRates = [Rates.Rate]()
         var usdtRates = [Rates.Rate]()
@@ -564,7 +474,7 @@ extension API {
 
         for key in rates.keys {
             guard let rates = rates[key] else { continue }
-            if key.lowercased() == TonInfo.symbol.lowercased() || key.uppercased() == "GRAM" {
+            if key.lowercased() == TonInfo.symbol.lowercased() {
                 guard let prices = rates.prices else { continue }
                 let diff24h = rates.diff24h
                 tonRates = prices.compactMap { price -> Rates.Rate? in
@@ -641,6 +551,7 @@ extension API {
 
 extension API {
     enum APIError: Swift.Error {
+        case incorrectURL
         case incorrectResponse
         case serverError(statusCode: Int)
     }
@@ -664,7 +575,9 @@ extension API {
     }
 
     func getChart(token: String, period: Period, currency: Currency) async throws -> [Coordinate] {
-        guard var components = await URLComponents(string: configuration.tonapiV2Endpoint) else { return [] }
+        guard var components = await URLComponents(string: configuration.tonapiV2Endpoint) else {
+            throw APIError.incorrectURL
+        }
         components.path = "/v2/rates/chart"
         components.queryItems = [
             URLQueryItem(name: "token", value: token),
@@ -673,7 +586,9 @@ extension API {
             URLQueryItem(name: "end_date", value: "\(Int(period.endDate.timeIntervalSince1970))"),
         ]
 
-        guard let url = components.url else { return [] }
+        guard let url = components.url else {
+            throw APIError.incorrectURL
+        }
         let token = await configuration.tonApiV2Key
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -741,7 +656,6 @@ extension API {
             BlockchainAPI.execGetMethodForBlockchainAccountWithRequestBuilder(
                 accountId: jettonMaster,
                 methodName: "get_wallet_address",
-
                 args: [owner]
             )
         }
@@ -797,6 +711,55 @@ extension API {
         }
         let response = try await performRequest(request: request).body
         return response.payload
+    }
+}
+
+// MARK: - Migration
+
+extension API {
+    func prepareMigration(
+        from: String,
+        to: String,
+        currency: Currency,
+        publicKey: String,
+        gasPayer: MigrationGasPayer = .self
+    ) async throws -> MigrationPrepareResponseBody {
+        let request = try await createRequest {
+            MigrationAPI.prepareMigrationWithRequestBuilder(
+                request: MigrationPrepareRequestBody(
+                    from: from,
+                    to: to,
+                    currency: currency.code,
+                    publicKey: publicKey,
+                    gasPayer: gasPayer
+                )
+            )
+        }
+        do {
+            return try await performRequest(request: request).body
+        } catch let error as ErrorResponse {
+            guard gasPayer == .self,
+                  let response = MigrationPrepareResponseBody(insufficientTonError: error)
+            else {
+                throw error
+            }
+            return response
+        }
+    }
+
+    func getMigrationWallets(
+        accountIds: [String],
+        currency: Currency
+    ) async throws -> MigrationWallets {
+        let request = try await createRequest {
+            MigrationAPI.getMigrationWalletsWithRequestBuilder(
+                currencies: [currency.code],
+                getBlockchainRawAccountsRequest: GetBlockchainRawAccountsRequest(
+                    accountIds: accountIds
+                )
+            )
+        }
+        return try await performRequest(request: request).body
     }
 }
 

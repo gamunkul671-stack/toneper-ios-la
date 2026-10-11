@@ -47,7 +47,7 @@ struct HistoryModule {
             cacheProvider: HistoryListTonEventsCacheProvider(historyService: dependencies.keeperCoreMainAssembly.servicesAssembly.historyService()),
             keeperCoreMainAssembly: dependencies.keeperCoreMainAssembly,
             historyEventMapper: HistoryEventMapper(accountEventActionContentProvider: HistoryListAccountEventActionContentProvider()),
-            filter: .none,
+            filter: .all,
             emptyViewProvider: nil
         )
     }
@@ -68,7 +68,7 @@ struct HistoryModule {
             ),
             keeperCoreMainAssembly: dependencies.keeperCoreMainAssembly,
             historyEventMapper: HistoryEventMapper(accountEventActionContentProvider: HistoryListAccountEventActionContentProvider()),
-            filter: .none,
+            filter: .all,
             emptyViewProvider: nil
         )
     }
@@ -81,12 +81,30 @@ struct HistoryModule {
             paginationLoader: dependencies.keeperCoreMainAssembly.loadersAssembly.historyTronUSDTEventsPaginationLoader(
                 wallet: wallet
             ),
-            cacheProvider: HistoryListTronUSDTEventsCacheProvider(
+            cacheProvider: HistoryListTronEventsCacheProvider(
                 historyService: dependencies.keeperCoreMainAssembly.servicesAssembly.tronUSDTHistoryService()
             ),
             keeperCoreMainAssembly: dependencies.keeperCoreMainAssembly,
             historyEventMapper: HistoryEventMapper(accountEventActionContentProvider: HistoryListAccountEventActionContentProvider()),
-            filter: .none,
+            filter: .all,
+            emptyViewProvider: nil
+        )
+    }
+
+    func createTronTRXHistoryListModule(
+        wallet: Wallet
+    ) -> MVVMModule<HistoryListViewController, HistoryListModuleOutput, HistoryListModuleInput> {
+        return HistoryListAssembly.module(
+            wallet: wallet,
+            paginationLoader: dependencies.keeperCoreMainAssembly.loadersAssembly.historyTronTRXEventsPaginationLoader(
+                wallet: wallet
+            ),
+            cacheProvider: HistoryListTronEventsCacheProvider(
+                historyService: dependencies.keeperCoreMainAssembly.servicesAssembly.tronTRXHistoryService()
+            ),
+            keeperCoreMainAssembly: dependencies.keeperCoreMainAssembly,
+            historyEventMapper: HistoryEventMapper(accountEventActionContentProvider: HistoryListAccountEventActionContentProvider()),
+            filter: .all,
             emptyViewProvider: nil
         )
     }

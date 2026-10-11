@@ -4,7 +4,9 @@ import TKCore
 
 struct BrowserSearchAssembly {
     private init() {}
-    static func module(keeperCoreAssembly: KeeperCore.MainAssembly)
+    static func module(
+        keeperCoreAssembly: KeeperCore.MainAssembly
+    )
         -> MVVMModule<BrowserSearchViewController, BrowserSearchModuleOutput, Void>
     {
         let viewModel = BrowserSearchViewModelImplementation(

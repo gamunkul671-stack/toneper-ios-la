@@ -1,17 +1,27 @@
 import Foundation
 import KeeperCore
 import KeeperCoreSensitive
-import TKFeatureFlags
 import TKLogging
 import UIKit
 import UserNotifications
 
+@MainActor
 final class WalletBalanceSetupModel {
     struct State {
-        enum Item: String {
+        enum Item: Equatable {
             case notifications
             case backup
+            case migration(walletsLeft: Int)
             case biometry
+
+            var identifier: String {
+                switch self {
+                case .notifications: "notifications"
+                case .backup: "backup"
+                case .migration: "migration"
+                case .biometry: "biometry"
+                }
+            }
         }
 
         let wallet: Wallet
@@ -19,64 +29,105 @@ final class WalletBalanceSetupModel {
         let items: [Item]
     }
 
-    private let syncQueue = DispatchQueue(label: "WalletBalanceSetupModelQueue")
-
     var didUpdateState: ((State?) -> Void)?
 
+    private(set) var wallet: Wallet
+
     private let walletsStore: WalletsStore
+    private let processedBalanceStore: ProcessedBalanceStore
     private let securityStore: SecurityStore
     private let walletNotificationStore: WalletNotificationStore
     private let mnemonicsAccess: MnemonicAccess
     private let configuration: Configuration
+    private let pushAuthorizationModel: PushAuthorizationModel
+    private var didBecomeActiveObserver: NSObjectProtocol?
 
     init(
+        wallet: Wallet,
         walletsStore: WalletsStore,
+        processedBalanceStore: ProcessedBalanceStore,
         securityStore: SecurityStore,
         walletNotificationStore: WalletNotificationStore,
         mnemonicsAccess: MnemonicAccess,
-        configuration: Configuration
+        configuration: Configuration,
+        pushAuthorizationModel: PushAuthorizationModel
     ) {
+        self.wallet = wallet
         self.walletsStore = walletsStore
+        self.processedBalanceStore = processedBalanceStore
         self.securityStore = securityStore
         self.walletNotificationStore = walletNotificationStore
         self.mnemonicsAccess = mnemonicsAccess
         self.configuration = configuration
+        self.pushAuthorizationModel = pushAuthorizationModel
 
         walletsStore.addObserver(self) { observer, event in
-            observer.didGetWalletsStoreEvent(event)
+            Task { @MainActor in
+                observer.didGetWalletsStoreEvent(event)
+            }
         }
 
         securityStore.addObserver(self) { observer, event in
-            observer.didGetSecurityStoreEvent(event)
+            Task { @MainActor in
+                switch event {
+                case .didUpdateIsBiometryEnabled:
+                    observer.notifyState()
+                default:
+                    break
+                }
+            }
         }
 
         walletNotificationStore.addObserver(self) { observer, event in
-            observer.didGetWalletNotificationStoreEvent(event)
+            Task { @MainActor in
+                switch event {
+                case .didUpdateNotificationsIsOn:
+                    observer.notifyState()
+                default:
+                    break
+                }
+            }
         }
 
-        configuration.addUpdateObserver(self) { observer in
-            observer.syncQueue.async { [weak observer] in
-                observer?.updateState()
+        processedBalanceStore.addObserver(self) { observer, event in
+            Task { @MainActor in
+                switch event {
+                case let .didUpdateProccessedBalance(wallet):
+                    guard observer.wallet == wallet else { return }
+                    observer.notifyState()
+                }
+            }
+        }
+
+        pushAuthorizationModel.addObserver(self) { observer in
+            observer.notifyState()
+        }
+
+        didBecomeActiveObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.notifyState()
             }
         }
     }
 
+    deinit {
+        didBecomeActiveObserver.map(NotificationCenter.default.removeObserver)
+    }
+
     func getState() -> State? {
-        guard let wallet = try? walletsStore.activeWallet else {
-            return nil
-        }
-        let isSetupFinished = wallet.setupSettings.isSetupFinished
-        let isBiometryEnable = securityStore.getState().isBiometryEnable
-        let isNotificationsOn = walletNotificationStore.getState()[wallet]?.isOn ?? false
-        return calculateState(
-            wallet: wallet,
-            isSetupFinished: isSetupFinished,
-            isBiometryEnable: isBiometryEnable,
-            isNotificationsOn: isNotificationsOn
+        calculateState(
+            isSetupFinished: wallet.setupSettings.isSetupFinished,
+            isBiometryEnable: securityStore.getState().isBiometryEnable,
+            isNotificationsOn: walletNotificationStore.getState()[wallet]?.isOn ?? false,
+            isPushAuthorizationGranted: pushAuthorizationModel.isGranted
         )
     }
 
-    func finishSetup(for wallet: Wallet) {
+    func finishSetup() {
         Task {
             guard let wallet = walletsStore.wallets.first(where: { $0.id == wallet.id }) else {
                 return
@@ -95,111 +146,114 @@ final class WalletBalanceSetupModel {
             try mnemonicsAccess.deletePasscode()
         } catch {
             Log.e("failed to turn off biometry due to: \(error)")
-            await self.securityStore.setIsBiometryEnable(false)
+            await securityStore.setIsBiometryEnable(false)
             throw error
         }
-        await self.securityStore.setIsBiometryEnable(false)
+        await securityStore.setIsBiometryEnable(false)
     }
 
     func turnOnNotifications() async {
-        guard let wallet = try? walletsStore.activeWallet else { return }
         let current = UNUserNotificationCenter.current()
-
         let settings = await current.notificationSettings()
-        if settings.authorizationStatus == .denied {
-            guard let settingsUrl = URL(string: UIApplication.openSettingsURLString) else { return }
 
-            if await UIApplication.shared.canOpenURL(settingsUrl) {
-                DispatchQueue.main.async {
-                    UIApplication.shared.open(settingsUrl)
-                }
+        switch settings.authorizationStatus {
+        case .denied:
+            guard let settingsUrl = URL(string: UIApplication.openSettingsURLString) else { return }
+            if UIApplication.shared.canOpenURL(settingsUrl) {
+                UIApplication.shared.open(settingsUrl, options: [:], completionHandler: nil)
             }
             return
+        case .notDetermined:
+            guard await requestPushAuthorization() else { return }
+        case .authorized, .provisional, .ephemeral:
+            break
+        @unknown default:
+            guard await requestPushAuthorization() else { return }
         }
-        await self.walletNotificationStore.setNotificationIsOn(true, wallet: wallet)
+
+        await walletNotificationStore.setNotificationIsOn(true, wallet: wallet)
+    }
+
+    private func requestPushAuthorization() async -> Bool {
+        do {
+            guard try await UNUserNotificationCenter.current()
+                .requestAuthorization(options: [.alert, .badge, .sound])
+            else {
+                return false
+            }
+        } catch {
+            Log.w("failed to request notification authorization: \(error)")
+            return false
+        }
+        UIApplication.shared.registerForRemoteNotifications()
+        return true
     }
 
     private func didGetWalletsStoreEvent(_ event: WalletsStore.Event) {
-        syncQueue.async {
-            switch event {
-            case .didChangeActiveWallet:
-                self.updateState()
-            case .didUpdateWalletSetupSettings:
-                self.updateState()
-            default: break
-            }
+        switch event {
+        case let .didUpdateWalletSetupSettings(wallet),
+             let .didUpdateWalletMetaData(wallet),
+             let .didUpdateWalletMultichain(wallet):
+            guard self.wallet == wallet else { return }
+            self.wallet = wallet
+            notifyState()
+        case .didAddWallets, .didDeleteWallet:
+            notifyState()
+        default:
+            break
         }
     }
 
-    private func didGetSecurityStoreEvent(_ event: SecurityStore.Event) {
-        syncQueue.async {
-            switch event {
-            case .didUpdateIsBiometryEnabled:
-                self.updateState()
-            default: break
-            }
-        }
-    }
-
-    private func didGetWalletNotificationStoreEvent(_ event: WalletNotificationStore.Event) {
-        syncQueue.async {
-            switch event {
-            case .didUpdateNotificationsIsOn:
-                self.updateState()
-            default: break
-            }
-        }
-    }
-
-    private func updateState() {
-        let walletsStoreState = walletsStore.getState()
-        switch walletsStoreState {
-        case .empty: break
-        case let .wallets(walletsState):
-            let isBiometryEnable = securityStore.getState().isBiometryEnable
-            let isSetupFinished = walletsState.activeWallet.setupSettings.isSetupFinished
-            let isNotificationsOn = walletNotificationStore.getState()[walletsState.activeWallet]?.isOn ?? false
-            let state = calculateState(
-                wallet: walletsState.activeWallet,
-                isSetupFinished: isSetupFinished,
-                isBiometryEnable: isBiometryEnable,
-                isNotificationsOn: isNotificationsOn
-            )
-            didUpdateState?(state)
-        }
+    private func notifyState() {
+        didUpdateState?(getState())
     }
 
     private func calculateState(
-        wallet: Wallet,
         isSetupFinished: Bool,
         isBiometryEnable: Bool,
-        isNotificationsOn: Bool
+        isNotificationsOn: Bool,
+        isPushAuthorizationGranted: Bool
     ) -> State? {
-        if isSetupFinished, !wallet.isBackupAvailable || wallet.hasBackup {
+        let isBackupRequired = wallet.isBackupAvailable && !wallet.hasBackup
+        if isSetupFinished, !isBackupRequired {
+            return nil
+        }
+
+        let isBalanceFunded = isBalanceFunded(wallet: wallet)
+        if isSetupFinished, !isBalanceFunded {
             return nil
         }
 
         var items = [State.Item]()
 
-        let isFinishEnable: Bool = !wallet.isBackupAvailable || wallet.setupSettings.backupDate != nil
+        let isFinishEnable = !isBackupRequired || !isBalanceFunded
 
-        let isBackupVisible: Bool = wallet.isBackupAvailable && wallet.setupSettings.backupDate == nil
-        if isBackupVisible {
+        if isBackupRequired {
             items.append(.backup)
         }
 
-        if !isNotificationsOn {
-            items.append(.notifications)
+        if !isSetupFinished, let walletsLeft = migrationWalletsLeft(for: wallet) {
+            items.append(.migration(walletsLeft: walletsLeft))
         }
 
-        let isBiometryVisible: Bool = !isSetupFinished && wallet.isBiometryAvailable && !isBiometryEnable
-        if isBiometryVisible {
-            items.append(.biometry)
+        var isBiometryStepDeferred = false
+        if !isSetupFinished {
+            if !isNotificationsOn, !isPushAuthorizationGranted {
+                items.append(.notifications)
+            }
+
+            if wallet.isBiometryAvailable, !isBiometryEnable {
+                if BiometryProvider().isAvailable {
+                    items.append(.biometry)
+                } else {
+                    isBiometryStepDeferred = true
+                }
+            }
         }
 
         guard !items.isEmpty else {
-            if !isSetupFinished {
-                finishSetup(for: wallet)
+            if !isSetupFinished, !isBiometryStepDeferred {
+                finishSetup()
             }
             return nil
         }
@@ -209,5 +263,20 @@ final class WalletBalanceSetupModel {
             isFinishEnable: isFinishEnable,
             items: items
         )
+    }
+
+    private func migrationWalletsLeft(for wallet: Wallet) -> Int? {
+        guard wallet.isMultichain else {
+            return nil
+        }
+        let walletsLeft = WalletMigrationVisibility.legacyTonWalletCount(wallets: walletsStore.wallets)
+        return walletsLeft > 0 ? walletsLeft : nil
+    }
+
+    private func isBalanceFunded(wallet: Wallet) -> Bool {
+        guard let processedBalance = processedBalanceStore.getState()[wallet]?.balance else {
+            return false
+        }
+        return processedBalance.items.contains(where: { !$0.isZeroBalance })
     }
 }

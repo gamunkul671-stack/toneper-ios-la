@@ -20,10 +20,6 @@ final class JettonBalanceServiceImplementation: JettonBalanceService {
             address: wallet.address,
             currencies: currencies
         )
-        return tokensBalance.filter { balance in
-            guard balance.item.jettonInfo.verification != .blacklist else { return false }
-            if DemoChainConfiguration.isEnabled { return true }
-            return !balance.quantity.isZero
-        }
+        return tokensBalance.filter { $0.item.jettonInfo.verification != .blacklist && !$0.quantity.isZero }
     }
 }

@@ -14,18 +14,24 @@ final class StakingUnstakeCoordinator: RouterCoordinator<NavigationControllerRou
 
     private let wallet: Wallet
     private let stakingPoolInfo: StackingPoolInfo
+    private let initiatedBy: InitiatedBy
+    private let utm: UtmParameters
     private let keeperCoreMainAssembly: KeeperCore.MainAssembly
     private let coreAssembly: TKCore.CoreAssembly
 
     init(
         wallet: Wallet,
         stakingPoolInfo: StackingPoolInfo,
+        initiatedBy: InitiatedBy,
+        utm: UtmParameters = .empty,
         keeperCoreMainAssembly: KeeperCore.MainAssembly,
         coreAssembly: TKCore.CoreAssembly,
         router: NavigationControllerRouter
     ) {
         self.wallet = wallet
         self.stakingPoolInfo = stakingPoolInfo
+        self.initiatedBy = initiatedBy
+        self.utm = utm
         self.keeperCoreMainAssembly = keeperCoreMainAssembly
         self.coreAssembly = coreAssembly
 
@@ -42,7 +48,7 @@ final class StakingUnstakeCoordinator: RouterCoordinator<NavigationControllerRou
                 )
             }
 
-            openConfirmation(wallet: wallet, item: .init(operation: .withdraw(stakingPoolInfo), amount: withdrawAmount))
+            openConfirmation(wallet: wallet, item: .init(operation: .withdraw(stakingPoolInfo, isCollect: false), amount: withdrawAmount))
         } else {
             openStakingWithdrawInput()
         }
@@ -95,6 +101,8 @@ final class StakingUnstakeCoordinator: RouterCoordinator<NavigationControllerRou
         let coordinator = StakingConfirmationCoordinator(
             wallet: wallet,
             item: item,
+            initiatedBy: initiatedBy,
+            utm: utm,
             keeperCoreMainAssembly: keeperCoreMainAssembly,
             coreAssembly: coreAssembly,
             router: router

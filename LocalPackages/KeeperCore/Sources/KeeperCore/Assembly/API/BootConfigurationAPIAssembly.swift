@@ -2,9 +2,14 @@ import Foundation
 
 final class BootConfigurationAPIAssembly {
     private let appInfoProvider: AppInfoProvider
+    private let requestContextProvider: @Sendable () -> BootConfigurationRequestContext
 
-    init(appInfoProvider: AppInfoProvider) {
+    init(
+        appInfoProvider: AppInfoProvider,
+        requestContextProvider: @escaping @Sendable () -> BootConfigurationRequestContext
+    ) {
         self.appInfoProvider = appInfoProvider
+        self.requestContextProvider = requestContextProvider
     }
 
     var api: BootConfigurationAPI {
@@ -12,15 +17,16 @@ final class BootConfigurationAPIAssembly {
             urlSession: .shared,
             bootHost: apiV1BootURL,
             blockHost: apiV1BlockURL,
-            appInfoProvider: appInfoProvider
+            appInfoProvider: appInfoProvider,
+            requestContextProvider: requestContextProvider
         )
     }
 
     var apiV1BootURL: URL {
-        DemoChainConfiguration.remoteConfigBootstrapURL(useBlockFallback: false)
+        URL(string: "https://boot.tonkeeper.com")!
     }
 
     var apiV1BlockURL: URL {
-        DemoChainConfiguration.remoteConfigBootstrapURL(useBlockFallback: true)
+        URL(string: "https://block.tonkeeper.com")!
     }
 }

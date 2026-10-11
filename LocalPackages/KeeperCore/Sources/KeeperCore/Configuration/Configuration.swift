@@ -20,17 +20,6 @@ public final class Configuration {
         }
     }
 
-    public var tetraHost: String {
-        get async {
-            await loadConfigurations().tetra.tonapiV2Endpoint
-        }
-    }
-
-    public func tonAPISSEEndpoint(network: Network) async -> String {
-        _ = await loadConfigurations()
-        return configuration(for: network).tonAPISSEEndpoint
-    }
-
     public func tonAPISSEEndpointV2(network: Network) async -> String? {
         _ = await loadConfigurations()
         return configuration(for: network).tonAPISSEEndpointV2
@@ -41,10 +30,14 @@ public final class Configuration {
         return configuration(for: network).batteryHost
     }
 
-    public var testnetBatteryHost: String {
-        get async {
-            await loadConfigurations().mainnet.batteryHost
-        }
+    public func multichainHost(network: Network) async -> URL {
+        _ = await loadConfigurations()
+        return configuration(for: network).multichain.domain
+    }
+
+    public func tradingHost(network: Network) async -> URL {
+        _ = await loadConfigurations()
+        return configuration(for: network).trading.domain
     }
 
     public var tonApiV2Key: String {
@@ -98,10 +91,6 @@ public final class Configuration {
         tkAppSettings.isConfirmButtonInsteadSlider
     }
 
-    public var isTetraWalletEnabled: Bool {
-        tkAppSettings.isTetraWalletEnabled
-    }
-
     public var multichainHelpUrl: URL? {
         configurations.mainnet.multichainHelpUrl
     }
@@ -124,6 +113,10 @@ public final class Configuration {
 
     public func transactionExplorer(network: Network) -> String? {
         configuration(for: network).transactionExplorer
+    }
+
+    public func explorers(network: Network) -> [BootConfiguration.ChainExplorer] {
+        configuration(for: network).explorers
     }
 
     public func batteryMeanFeesDecimaNumber(network: Network) -> NSDecimalNumber? {
@@ -192,12 +185,14 @@ public final class Configuration {
     private var configurations: BootConfigurations {
         get {
             lock.withLock {
-                if let _configurations { return _configurations }
+                if let _configurations {
+                    return _configurations
+                }
                 if let configuration = try? bootConfigurationService.getConfiguration() {
                     _configurations = configuration
                     return configuration
                 }
-                return BootConfigurations(mainnet: .empty, testnet: .empty, tetra: .empty)
+                return BootConfigurations(mainnet: .empty, testnet: .empty)
             }
         }
         set {
@@ -239,37 +234,30 @@ public final class Configuration {
         configuration(for: network)[keyPath: keyPath]
     }
 
-    public func featureEnabled(_ feature: FeatureFlag) -> Bool {
-        if isFeatureFlagDisabledByBootConfiguration(feature) {
-            return false
+    public var resolvedFeatureFlags: [FeatureFlag: Bool] {
+        FeatureFlag.allCases.reduce(into: [FeatureFlag: Bool]()) { result, feature in
+            result[feature] = featureEnabled(feature)
         }
-        if feature == .tradingUiEnabled, DemoChainConfiguration.isEnabled {
-            return true
+    }
+
+    public func featureEnabled(_ feature: FeatureFlag) -> Bool {
+        resolveFeatureFlag(feature)
+    }
+
+    private func resolveFeatureFlag(_ feature: FeatureFlag) -> Bool {
+        if let devOverride = featureFlags.devOverride(for: feature) {
+            return devOverride
         }
         return featureFlags[feature]
     }
 
-    public func isFeatureFlagDisabledByBootConfiguration(_ feature: FeatureFlag) -> Bool {
-        switch feature {
-        default:
-            false
-        }
-    }
-
     private func configuration(for network: Network) -> BootConfiguration {
-        let config: BootConfiguration
         switch network {
         case .mainnet:
-            config = self.configurations.mainnet
+            return self.configurations.mainnet
         case .testnet:
-            config = self.configurations.testnet
-        case .tetra:
-            config = self.configurations.tetra
+            return self.configurations.testnet
         }
-        if DemoChainConfiguration.isEnabled, config.tonapiV2Endpoint.isEmpty {
-            return config.applyingDemoChain(base: DemoChainConfiguration.baseURL)
-        }
-        return config
     }
 
     public func loadConfigurations() async -> BootConfigurations {
@@ -289,6 +277,12 @@ public final class Configuration {
         do {
             return try await task.value
         } catch {
+            // Retry failures without clearing a replacement started by another caller.
+            lock.withLock {
+                if self.loadTask == task {
+                    self.loadTask = nil
+                }
+            }
             return self.configurations
         }
     }
@@ -301,7 +295,9 @@ public final class Configuration {
         let observerClosure: () -> Void = { [weak self, weak observer] in
             guard let self else { return }
             guard let observer else {
-                self.observers.removeValue(forKey: id)
+                self.lock.withLock {
+                    _ = self.observers.removeValue(forKey: id)
+                }
                 return
             }
             closure(observer)

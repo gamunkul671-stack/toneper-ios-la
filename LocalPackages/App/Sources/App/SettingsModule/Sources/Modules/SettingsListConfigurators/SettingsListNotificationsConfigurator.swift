@@ -6,17 +6,12 @@ import UIKit
 import UserNotifications
 
 final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
-    // MARK: - SettingsListV2Configurator
+    // MARK: - SettingsListConfigurator
 
     var didUpdateState: ((SettingsListState) -> Void)?
-    var didShowPopupMenu: (([TKPopupMenuItem], Int?) -> Void)?
 
     var title: String {
         TKLocales.Settings.Notifications.title
-    }
-
-    var isSelectable: Bool {
-        false
     }
 
     func getInitialState() -> SettingsListState {
@@ -34,6 +29,10 @@ final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
 
     private var notificationToken: NSObjectProtocol?
 
+    /// A dApp toggle mutates a backend subscription, so two opposite taps must not be in
+    /// flight together — see `SerialRequestQueue`.
+    private let dappSyncQueue = SerialRequestQueue<String>()
+
     // MARK: - Dependencies
 
     private let wallet: Wallet
@@ -42,6 +41,7 @@ final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
     private let tonConnectAppsStore: TonConnectAppsStore
     private let urlOpener: URLOpener
     private let pushTokenProvider: PushNotificationTokenProvider
+    private let appSettings: AppSettings
 
     // MARK: - Init
 
@@ -51,7 +51,8 @@ final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
         notificationsService: NotificationsService,
         tonConnectAppsStore: TonConnectAppsStore,
         urlOpener: URLOpener,
-        pushTokenProvider: PushNotificationTokenProvider
+        pushTokenProvider: PushNotificationTokenProvider,
+        appSettings: AppSettings
     ) {
         self.wallet = wallet
         self.walletNotificationStore = walletNotificationStore
@@ -59,6 +60,7 @@ final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
         self.tonConnectAppsStore = tonConnectAppsStore
         self.urlOpener = urlOpener
         self.pushTokenProvider = pushTokenProvider
+        self.appSettings = appSettings
 
         notificationToken = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main, using: { [weak self] _ in
             self?.updateIsPushAvailable()
@@ -97,38 +99,18 @@ final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
     }
 
     private func createPushNotificationsSection() -> SettingsListSection {
-        let items = [createPushNotificationsItem()]
-        return SettingsListSection.listItems(SettingsListItemsSection(
-            items: items.map(SettingsListItemsSectionItem.listItem)
+        .items(SettingsListItemsSection(
+            items: [.listItem(createPushNotificationsItem())]
         ))
     }
 
     private func createNotificationsNotAvailableSection() -> SettingsListSection {
-        let items = [createNotificationsNotAvailableItem()]
-        return SettingsListSection.listItems(SettingsListItemsSection(
-            items: items.map(SettingsListItemsSectionItem.notificationBanner)
+        .items(SettingsListItemsSection(
+            items: [.banner(createNotificationsNotAvailableItem())]
         ))
     }
 
     private func createPushNotificationsItem() -> SettingsListItem {
-        let cellConfiguration = TKListItemCell.Configuration(
-            listItemContentViewConfiguration: TKListItemContentView.Configuration(
-                textContentViewConfiguration: TKListItemTextContentView.Configuration(
-                    titleViewConfiguration: TKListItemTitleView.Configuration(
-                        title: TKLocales.Settings.Notifications.NotificationsItem.title
-                    ),
-                    captionViewsConfigurations: [
-                        TKListItemTextView.Configuration(
-                            text: TKLocales.Settings.Notifications.NotificationsItem.caption,
-                            color: .Text.secondary,
-                            textStyle: .body2,
-                            numberOfLines: 0
-                        ),
-                    ]
-                )
-            )
-        )
-
         let isOn: Bool = {
             guard let isOn = walletNotificationStore.getState()[wallet]?.isOn else { return false }
             return isOn
@@ -144,42 +126,35 @@ final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
 
         return SettingsListItem(
             id: .walletNotificationsIdentifier,
-            cellConfiguration: cellConfiguration,
-            accessory: .switch(
-                TKListItemSwitchAccessoryView.Configuration(
+            title: SettingsListItemTitle(TKLocales.Settings.Notifications.NotificationsItem.title),
+            captions: [SettingsListItemCaption(TKLocales.Settings.Notifications.NotificationsItem.caption)],
+            accessory: .toggle(
+                SettingsListItemToggleAccessory(
                     isOn: isOn,
-                    isEnable: isPushAvailable,
-                    action: action
+                    isEnabled: isPushAvailable,
+                    onToggle: action
                 )
-            ),
-            onSelection: { _ in
-                action(!isOn)
-            }
+            )
         )
     }
 
-    private func createNotificationsNotAvailableItem() -> SettingsNotificationBannerListItem {
-        SettingsNotificationBannerListItem(
+    private func createNotificationsNotAvailableItem() -> SettingsListBannerItem {
+        SettingsListBannerItem(
             id: .notificationsNotAvailableBannerIdentifier,
-            cellConfiguration: NotificationBannerCell.Configuration(
-                bannerViewConfiguration: NotificationBannerView.Model(
-                    title: TKLocales.Settings.Notifications.NotificationsDisabled.title,
-                    caption: TKLocales.Settings.Notifications.NotificationsDisabled.caption,
-                    appearance: .accentYellow,
-                    actionButton: NotificationBannerView.Model.ActionButton(
-                        title: TKLocales.Settings.Notifications.NotificationsDisabled.actionTitle,
-                        action: { [urlOpener] in
-                            guard let url = URL(string: UIApplication.openSettingsURLString),
-                                  urlOpener.canOpen(url: url)
-                            else {
-                                return
-                            }
-                            urlOpener.open(url: url)
-                        }
-                    ),
-                    closeButton: nil
-                )
-            )
+            content: NotificationBannerContent(
+                title: TKLocales.Settings.Notifications.NotificationsDisabled.title,
+                description: TKLocales.Settings.Notifications.NotificationsDisabled.caption,
+                state: .accentOrange,
+                buttonTitle: TKLocales.Settings.Notifications.NotificationsDisabled.actionTitle
+            ),
+            onButtonTap: { [urlOpener] in
+                guard let url = URL(string: UIApplication.openSettingsURLString),
+                      urlOpener.canOpen(url: url)
+                else {
+                    return
+                }
+                urlOpener.open(url: url)
+            }
         )
     }
 
@@ -190,9 +165,9 @@ final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
             let isOn = notificationsState?.dapps.first(where: { $0.key == app.manifest.host })?.value ?? false
             return createConnectedAppItem(app, isOn: isOn)
         }
-        return SettingsListSection.listItems(SettingsListItemsSection(
+        return .items(SettingsListItemsSection(
             items: items.map(SettingsListItemsSectionItem.listItem),
-            headerConfiguration: SettingsListSectionHeaderView.Configuration(
+            header: SettingsListSectionHeader(
                 title: .connectedAppsSectionTitle,
                 caption: .connectedAppsSectionCaption
             )
@@ -200,92 +175,108 @@ final class SettingsListNotificationsConfigurator: SettingsListConfigurator {
     }
 
     private func createConnectedAppItem(_ app: TonConnectApp, isOn: Bool) -> SettingsListItem {
-        let cellConfiguration = TKListItemCell.Configuration(
-            listItemContentViewConfiguration: TKListItemContentView.Configuration(
-                iconViewConfiguration: TKListItemIconView.Configuration(
-                    content: .image(TKImageView.Model(image: .urlImage(app.manifest.iconUrl), size: .size(CGSize(width: 44, height: 44)))),
-                    alignment: .center,
-                    cornerRadius: 12,
-                    backgroundColor: .clear,
-                    size: CGSize(width: 44, height: 44)
-                ),
-                textContentViewConfiguration: TKListItemTextContentView.Configuration(
-                    titleViewConfiguration: TKListItemTitleView.Configuration(
-                        title: app.manifest.name
-                    )
+        SettingsListItem(
+            id: app.manifest.host,
+            icon: .url(app.manifest.iconUrl),
+            title: SettingsListItemTitle(app.manifest.name),
+            accessory: .toggle(
+                SettingsListItemToggleAccessory(
+                    isOn: isOn,
+                    isEnabled: isOn || isPushAvailable,
+                    onToggle: { [weak self] isOn in
+                        self?.setDappNotificationsIsOn(isOn, app: app)
+                    }
                 )
             )
         )
+    }
 
-        let action: (Bool) -> Void = { [weak self, wallet] isOn in
+    private func setDappNotificationsIsOn(_ isOn: Bool, app: TonConnectApp) {
+        dappSyncQueue.enqueue(app.manifest.host) { [weak self] in
             guard let self else { return }
-            Task { [weak self] in
-                guard let self else { return }
-                guard let token = await pushTokenProvider.getToken() else {
-                    await self.walletNotificationStore.setNotificationsIsOn(!isOn, wallet: wallet, dappHost: app.manifest.host)
-                    return
+            if isOn {
+                guard await self.ensurePushAuthorized() else { return }
+            }
+            let didSync = await OptimisticToggleSync.run(
+                isOn: isOn,
+                currentIsOn: {
+                    self.walletNotificationStore
+                        .getState()[self.wallet]?
+                        .dapps[app.manifest.host] ?? false
+                },
+                setIsOn: { value in
+                    await self.walletNotificationStore.setNotificationsIsOn(
+                        value,
+                        wallet: self.wallet,
+                        dappHost: app.manifest.host
+                    )
+                },
+                sync: {
+                    guard let token = await self.resolvePushToken() else { return false }
+                    return await self.syncDappNotifications(isOn, app: app, token: token)
                 }
-                if isOn {
-                    let result = (try? await notificationsService.turnOnDappNotifications(
-                        wallet: wallet,
-                        manifest: app.manifest,
-                        sessionId: app.clientId,
-                        token: token
-                    )) ?? false
-                    if !result {
-                        await MainActor.run {
-                            ToastPresenter.showToast(configuration: .failed)
-                        }
-                        await self.walletNotificationStore.setNotificationsIsOn(!isOn, wallet: wallet, dappHost: app.manifest.host)
-                    }
-                } else {
-                    let result = (try? await notificationsService.turnOffDappNotifications(
-                        wallet: wallet,
-                        manifest: app.manifest,
-                        sessionId: app.clientId,
-                        token: token
-                    )) ?? false
-                    if !result {
-                        await MainActor.run {
-                            ToastPresenter.showToast(configuration: .failed)
-                        }
-                        await self.walletNotificationStore.setNotificationsIsOn(!isOn, wallet: wallet, dappHost: app.manifest.host)
-                    }
+            )
+            if !didSync {
+                await MainActor.run {
+                    ToastPresenter.showToast(configuration: .failed)
                 }
             }
         }
+    }
 
-        return SettingsListItem(
-            id: app.manifest.host,
-            cellConfiguration: cellConfiguration,
-            accessory: .switch(
-                TKListItemSwitchAccessoryView.Configuration(
-                    isOn: isOn,
-                    isEnable: true,
-                    action: { action($0) }
+    private func resolvePushToken() async -> String? {
+        guard let token = await pushTokenProvider.getToken() else {
+            return appSettings.fcmToken
+        }
+        appSettings.fcmToken = token
+        return token
+    }
+
+    private func syncDappNotifications(_ isOn: Bool, app: TonConnectApp, token: String) async -> Bool {
+        do {
+            if isOn {
+                return try await notificationsService.turnOnDappNotifications(
+                    wallet: wallet,
+                    manifest: app.manifest,
+                    sessionId: app.clientId,
+                    token: token
                 )
-            ),
-            onSelection: { _ in
-                action(!isOn)
             }
-        )
+            return try await notificationsService.turnOffDappNotifications(
+                wallet: wallet,
+                manifest: app.manifest,
+                sessionId: app.clientId,
+                token: token
+            )
+        } catch {
+            return false
+        }
+    }
+
+    /// A dApp subscription rides on this device's push token, so turning one on without permission
+    /// would leave the toggle claiming a subscription nothing can deliver.
+    private func ensurePushAuthorized() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let status = await center.notificationSettings().authorizationStatus
+        guard status == .notDetermined else {
+            return status.isPushAuthorized
+        }
+        let isGranted = (try? await center.requestAuthorization(options: [.alert, .badge, .sound])) ?? false
+        if isGranted {
+            await UIApplication.shared.registerForRemoteNotifications()
+        }
+        // Answering the prompt is not a foreground transition, so the observer above does not run.
+        updateIsPushAvailable()
+        return isGranted
     }
 
     private func updateIsPushAvailable() {
         Task {
-            let center = UNUserNotificationCenter.current()
-            let isPushAvailable: Bool
-            switch await center.notificationSettings().authorizationStatus {
-            case .authorized: isPushAvailable = true
-            case .denied: isPushAvailable = false
-            case .ephemeral: isPushAvailable = false
-            case .notDetermined: isPushAvailable = true
-            case .provisional: isPushAvailable = false
-            @unknown default:
-                isPushAvailable = false
-            }
+            let status = await UNUserNotificationCenter.current()
+                .notificationSettings()
+                .authorizationStatus
             await MainActor.run {
-                self.isPushAvailable = isPushAvailable
+                self.isPushAvailable = status.isPushAuthorized || status == .notDetermined
             }
         }
     }

@@ -10,6 +10,7 @@ struct WalletBalanceAssembly {
     private init() {}
     @MainActor
     static func module(
+        wallet: Wallet,
         keeperCoreMainAssembly: KeeperCore.MainAssembly,
         coreAssembly: TKCore.CoreAssembly
     ) -> WalletBalanceModule {
@@ -28,40 +29,18 @@ struct WalletBalanceAssembly {
             signedAmountFormatter: keeperCoreMainAssembly.formattersAssembly.signedAmountFormatter,
             currencyProvider: { keeperCoreMainAssembly.storesAssembly.currencyStore.state }
         )
-        let homeBannersViewModel = WalletBalanceHomeBannersViewModel(
-            homeBannersStore: keeperCoreMainAssembly.storesAssembly.homeBannersStore,
-            deeplinkParser: DeeplinkParser(),
-            analyticsProvider: coreAssembly.analyticsProvider
-        )
+        let configuration = keeperCoreMainAssembly.configurationAssembly.configuration
+        let storesAssembly = keeperCoreMainAssembly.storesAssembly
+
+        let pushAuthorizationModel = PushAuthorizationModel()
 
         let viewModel = WalletBalanceViewModelImplementation(
-            balanceListModel: WalletBalanceBalanceModel(
-                walletsStore: keeperCoreMainAssembly.storesAssembly.walletsStore,
-                balanceStore: keeperCoreMainAssembly.storesAssembly.managedBalanceStore,
-                stackingPoolsStore: keeperCoreMainAssembly.storesAssembly.stackingPoolsStore,
-                appSettingsStore: keeperCoreMainAssembly.storesAssembly.appSettingsStore,
-                configuration: keeperCoreMainAssembly.configurationAssembly.configuration
-            ),
+            wallet: wallet,
             balanceLoader: keeperCoreMainAssembly.loadersAssembly.balanceLoader,
-            setupModel: WalletBalanceSetupModel(
-                walletsStore: keeperCoreMainAssembly.storesAssembly.walletsStore,
-                securityStore: keeperCoreMainAssembly.storesAssembly.securityStore,
-                walletNotificationStore: keeperCoreMainAssembly.storesAssembly.walletNotificationStore,
-                mnemonicsAccess: keeperCoreMainAssembly.secureAssembly.mnemonicAccess,
-                configuration: keeperCoreMainAssembly.configurationAssembly.configuration
-            ),
-            totalBalanceModel: WalletTotalBalanceModel(
-                walletsStore: keeperCoreMainAssembly.storesAssembly.walletsStore,
-                totalBalanceStore: keeperCoreMainAssembly.storesAssembly.totalBalanceStore,
-                appSettingsStore: keeperCoreMainAssembly.storesAssembly.appSettingsStore,
-                backgroundUpdate: keeperCoreMainAssembly.backgroundUpdateAssembly.backgroundUpdate,
-                balanceLoader: keeperCoreMainAssembly.loadersAssembly.balanceLoader,
-                updateQueue: queue
-            ),
-            walletsStore: keeperCoreMainAssembly.storesAssembly.walletsStore,
-            notificationStore: keeperCoreMainAssembly.storesAssembly.internalNotificationsStore,
-            configuration: keeperCoreMainAssembly.configurationAssembly.configuration,
-            appSettingsStore: keeperCoreMainAssembly.storesAssembly.appSettingsStore,
+            walletsStore: storesAssembly.walletsStore,
+            notificationStore: storesAssembly.internalNotificationsStore,
+            configuration: configuration,
+            appSettingsStore: storesAssembly.appSettingsStore,
             listMapper:
             WalletBalanceListMapper(
                 stakingMapper: stakingMappper,
@@ -83,23 +62,97 @@ struct WalletBalanceAssembly {
                     tradeAssetDetailsValueFormatter.earnApyValueFormatter(value)
                 }
             ),
-            headerMapper: WalletBalanceHeaderMapper(
-                amountFormatter: keeperCoreMainAssembly.formattersAssembly.amountFormatter,
-                dateFormatter: keeperCoreMainAssembly.formattersAssembly.dateFormatter
-            ),
             urlOpener: coreAssembly.urlOpener(),
-            appSettings: coreAssembly.appSettings,
-            tooltipsService: coreAssembly.tooltipsAssembly.service,
-            homeBannersViewModel: homeBannersViewModel
+            makeWalletViewModel: { wallet in
+                Self.walletViewModel(
+                    wallet: wallet,
+                    queue: queue,
+                    configuration: configuration,
+                    keeperCoreMainAssembly: keeperCoreMainAssembly,
+                    coreAssembly: coreAssembly,
+                    pushAuthorizationModel: pushAuthorizationModel
+                )
+            }
         )
-        viewModel.bindBannersSectionVisibility()
-        homeBannersViewModel.onOpenLink = { url in
-            coreAssembly.urlOpener().open(url: url)
-        }
         let viewController = WalletBalanceViewController(
             viewModel: viewModel,
             tooltipsService: coreAssembly.tooltipsAssembly.service
         )
         return .init(view: viewController, output: viewModel, input: viewModel)
+    }
+
+    @MainActor
+    private static func walletViewModel(
+        wallet: Wallet,
+        queue: DispatchQueue,
+        configuration: Configuration,
+        keeperCoreMainAssembly: KeeperCore.MainAssembly,
+        coreAssembly: TKCore.CoreAssembly,
+        pushAuthorizationModel: PushAuthorizationModel
+    ) -> WalletBalanceWalletViewModel {
+        let storesAssembly = keeperCoreMainAssembly.storesAssembly
+
+        let headerViewModel = WalletBalanceHeaderViewModel(
+            wallet: wallet,
+            totalBalanceModel: WalletTotalBalanceModel(
+                wallet: wallet,
+                totalBalanceStore: storesAssembly.totalBalanceStore,
+                appSettingsStore: storesAssembly.appSettingsStore,
+                backgroundUpdate: keeperCoreMainAssembly.backgroundUpdateAssembly.backgroundUpdate,
+                balanceLoader: keeperCoreMainAssembly.loadersAssembly.balanceLoader,
+                updateQueue: queue
+            ),
+            balanceLoader: keeperCoreMainAssembly.loadersAssembly.balanceLoader,
+            walletsStore: storesAssembly.walletsStore,
+            appSettingsStore: storesAssembly.appSettingsStore,
+            appSettings: coreAssembly.appSettings,
+            headerMapper: WalletBalanceHeaderMapper(
+                amountFormatter: keeperCoreMainAssembly.formattersAssembly.amountFormatter,
+                dateFormatter: keeperCoreMainAssembly.formattersAssembly.dateFormatter
+            ),
+            configuration: configuration,
+            tooltipsService: coreAssembly.tooltipsAssembly.service
+        )
+
+        let homeBannersViewModel = WalletBalanceHomeBannersViewModel(
+            wallet: wallet,
+            walletsStore: storesAssembly.walletsStore,
+            homeBannersStore: storesAssembly.homeBannersStore,
+            homeBannersLoader: keeperCoreMainAssembly.loadersAssembly.homeBannersLoader,
+            deeplinkParser: keeperCoreMainAssembly.deeplinkParser,
+            analyticsProvider: coreAssembly.analyticsProvider
+        )
+        homeBannersViewModel.onOpenLink = { url in
+            coreAssembly.urlOpener().open(url: url)
+        }
+
+        return WalletBalanceWalletViewModel(
+            balanceListModel: WalletBalanceBalanceModel(
+                wallet: wallet,
+                walletsStore: storesAssembly.walletsStore,
+                balanceStore: storesAssembly.managedBalanceStore,
+                stackingPoolsStore: storesAssembly.stackingPoolsStore,
+                appSettingsStore: storesAssembly.appSettingsStore,
+                configuration: configuration
+            ),
+            setupModel: WalletBalanceSetupModel(
+                wallet: wallet,
+                walletsStore: storesAssembly.walletsStore,
+                processedBalanceStore: storesAssembly.processedBalanceStore,
+                securityStore: storesAssembly.securityStore,
+                walletNotificationStore: storesAssembly.walletNotificationStore,
+                mnemonicsAccess: keeperCoreMainAssembly.secureAssembly.mnemonicAccess,
+                configuration: configuration,
+                pushAuthorizationModel: pushAuthorizationModel
+            ),
+            headerViewModel: headerViewModel,
+            homeBannersViewModel: homeBannersViewModel,
+            collectiblesViewModel: WalletBalanceMultichainCollectiblesViewModel(
+                wallet: wallet,
+                storesAssembly: storesAssembly,
+                accountNftService: keeperCoreMainAssembly.servicesAssembly.accountNftService(),
+                appSettingsStore: storesAssembly.appSettingsStore
+            )
+        )
     }
 }

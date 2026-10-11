@@ -17,10 +17,10 @@ final class CurrenciesAPIAssembly {
     }
 
     var apiV1BootURL: URL {
-        DemoChainConfiguration.remoteConfigBootstrapURL(useBlockFallback: false)
+        URL(string: "https://boot.tonkeeper.com")!
     }
 
     var apiV1BlockURL: URL {
-        DemoChainConfiguration.remoteConfigBootstrapURL(useBlockFallback: true)
+        URL(string: "https://block.tonkeeper.com")!
     }
 }

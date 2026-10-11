@@ -3,16 +3,16 @@ import TKTradingAPI
 
 actor TradingAssetDetailsServiceImplementation {
     private let api: TradingAPI
-    private let repository: TradingAssetDetailsRepository
+    private let cache: InMemoryKeyedCache<String, TradingAssetDetails>
     private let requestContextProvider: TradingRequestContextProvider
 
     init(
         api: TradingAPI,
-        repository: TradingAssetDetailsRepository,
+        cache: InMemoryKeyedCache<String, TradingAssetDetails>,
         requestContextProvider: TradingRequestContextProvider
     ) {
         self.api = api
-        self.repository = repository
+        self.cache = cache
         self.requestContextProvider = requestContextProvider
     }
 }
@@ -21,7 +21,7 @@ extension TradingAssetDetailsServiceImplementation: TradingAssetDetailsService {
     func assetDetails(
         for assetId: String
     ) async -> TradingAssetDetails? {
-        await repository.assetDetails(for: assetId)
+        await cache.get(assetId)
     }
 
     func loadAssetDetails(
@@ -31,7 +31,7 @@ extension TradingAssetDetailsServiceImplementation: TradingAssetDetailsService {
         let requestContext = await requestContextProvider.makeRequestContext()
         let response: Components.Schemas.AssetDetailsResponse
         do {
-            response = try await api.getAssetsDetails(
+            response = try await api.getAssetsDetailsV2(
                 requestContext: requestContext,
                 assetId: id
             )
@@ -48,7 +48,7 @@ extension TradingAssetDetailsServiceImplementation: TradingAssetDetailsService {
             response: response,
             currency: requestContext.currency
         )
-        await repository.setAssetDetails(details, for: id)
+        await cache.set(details, for: id)
         Log.trade.i("load details for asset \(id) - success")
         return details
     }

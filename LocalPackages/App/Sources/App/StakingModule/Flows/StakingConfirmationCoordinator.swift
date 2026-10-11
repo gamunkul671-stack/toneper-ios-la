@@ -13,18 +13,24 @@ final class StakingConfirmationCoordinator: RouterCoordinator<NavigationControll
 
     private let wallet: Wallet
     private let item: StakingConfirmationItem
+    private let initiatedBy: InitiatedBy
+    private let utm: UtmParameters
     private let keeperCoreMainAssembly: KeeperCore.MainAssembly
     private let coreAssembly: TKCore.CoreAssembly
 
     init(
         wallet: Wallet,
         item: StakingConfirmationItem,
+        initiatedBy: InitiatedBy,
+        utm: UtmParameters = .empty,
         keeperCoreMainAssembly: KeeperCore.MainAssembly,
         coreAssembly: TKCore.CoreAssembly,
         router: NavigationControllerRouter
     ) {
         self.wallet = wallet
         self.item = item
+        self.initiatedBy = initiatedBy
+        self.utm = utm
         self.keeperCoreMainAssembly = keeperCoreMainAssembly
         self.coreAssembly = coreAssembly
 
@@ -52,12 +58,12 @@ final class StakingConfirmationCoordinator: RouterCoordinator<NavigationControll
                 amount: item.amount,
                 isCollect: false
             )
-        case let .withdraw(stackingPoolInfo):
+        case let .withdraw(stackingPoolInfo, isCollect):
             transactionConfirmationController = keeperCoreMainAssembly.stakingWithdrawTransactionConfirmationController(
                 wallet: wallet,
                 stakingPool: stackingPoolInfo,
                 amount: item.amount,
-                isCollect: false
+                isCollect: isCollect
             )
         }
         let module = TransactionConfirmationAssembly.module(
@@ -88,8 +94,7 @@ final class StakingConfirmationCoordinator: RouterCoordinator<NavigationControll
         module.output.didStartConfirmTransaction = { [weak self] _ in
             guard let self else { return }
             let session = RedAnalyticsSessionHolder(
-                analytics: coreAssembly.analyticsProvider,
-                configurationAssembly: keeperCoreMainAssembly.configurationAssembly
+                analytics: coreAssembly.analyticsProvider
             )
             session.start(
                 flow: .stake,
@@ -108,20 +113,21 @@ final class StakingConfirmationCoordinator: RouterCoordinator<NavigationControll
             redSession = nil
         }
 
-        module.output.didConfirmTransaction = { [weak self] _ in
+        module.output.didConfirmTransaction = { [weak self] model in
             redSession?.finish(
                 outcome: .success,
                 stage: "send"
             )
             redSession = nil
             guard let self else { return }
-            let eventType: TransactionSent.EventType = switch item.operation {
-            case .deposit: .depositStake
-            case let .withdraw(pool): .stakingWithdraw(poolImplementation: pool.implementation.type)
-            }
-            self.coreAssembly.analyticsProvider.log(
-                TransactionSent(wallet: wallet, eventType: eventType)
+            let event = TransactionSent(
+                wallet: wallet,
+                model: model,
+                origin: TransactionOrigin(initiatedBy: initiatedBy, utm: utm)
             )
+            if let event {
+                self.coreAssembly.analyticsProvider.log(event, utm: self.utm)
+            }
             if case .deposit = item.operation {
                 self.coreAssembly.analyticsProvider.logStakeCompleted()
             }
@@ -152,7 +158,7 @@ private extension StakingConfirmationCoordinator {
         switch item.operation {
         case let .deposit(stackingPoolInfo):
             pool = stackingPoolInfo
-        case let .withdraw(stackingPoolInfo):
+        case let .withdraw(stackingPoolInfo, _):
             pool = stackingPoolInfo
         }
         return [

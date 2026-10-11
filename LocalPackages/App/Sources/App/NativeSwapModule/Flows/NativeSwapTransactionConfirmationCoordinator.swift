@@ -17,18 +17,21 @@ final class NativeSwapTransactionConfirmationCoordinator: RouterCoordinator<Navi
 
     private let wallet: Wallet
     private let model: NativeSwapTransactionConfirmationModel
+    private let initiatedBy: InitiatedBy
     private let keeperCoreMainAssembly: KeeperCore.MainAssembly
     private let coreAssembly: TKCore.CoreAssembly
 
     init(
         wallet: Wallet,
         model: NativeSwapTransactionConfirmationModel,
+        initiatedBy: InitiatedBy,
         keeperCoreMainAssembly: KeeperCore.MainAssembly,
         coreAssembly: TKCore.CoreAssembly,
         router: NavigationControllerRouter
     ) {
         self.wallet = wallet
         self.model = model
+        self.initiatedBy = initiatedBy
         self.keeperCoreMainAssembly = keeperCoreMainAssembly
         self.coreAssembly = coreAssembly
 
@@ -63,8 +66,7 @@ final class NativeSwapTransactionConfirmationCoordinator: RouterCoordinator<Navi
             transferService: keeperCoreMainAssembly.transferAssembly.transferService(),
             tonConnectService: keeperCoreMainAssembly.tonConnectAssembly.tonConnectService(),
             balanceService: keeperCoreMainAssembly.servicesAssembly.balanceService(),
-            settingsRepository: keeperCoreMainAssembly.repositoriesAssembly.settingsRepository(),
-            batteryCalculation: keeperCoreMainAssembly.batteryAssembly.batteryCalculation
+            settingsRepository: keeperCoreMainAssembly.repositoriesAssembly.settingsRepository()
         )
 
         let module = NativeSwapTransactionConfirmationAssembly.module(
@@ -97,9 +99,23 @@ final class NativeSwapTransactionConfirmationCoordinator: RouterCoordinator<Navi
 
         module.output.didConfirmTransaction = { [weak self] in
             guard let self else { return }
-            coreAssembly.analyticsProvider.log(
-                TransactionSent(wallet: wallet, eventType: .jettonSwap)
+            let confirmationModel = transactionConfirmationController.getModel()
+            let fromAsset = model.fromToken.assetId(network: wallet.network)
+            let feeAsset = FeeAsset(
+                extraState: confirmationModel.extraState,
+                asset: fromAsset
             )
+            if let event = TransactionSent(
+                wallet: wallet,
+                swapFromToken: model.fromToken,
+                toToken: model.toToken,
+                amount: model.fromAmount,
+                feeAsset: feeAsset,
+                origin: TransactionOrigin(initiatedBy: initiatedBy, utm: model.utm),
+                isMax: confirmationModel.isMax
+            ) {
+                coreAssembly.analyticsProvider.log(event, utm: model.utm)
+            }
             didClose?()
         }
 
@@ -132,6 +148,9 @@ final class NativeSwapTransactionConfirmationCoordinator: RouterCoordinator<Navi
             switch error {
             case .unknownJetton:
                 ToastPresenter.showToast(configuration: .failed)
+                return
+            // Raised for a TRX transfer only, which this flow never performs.
+            case .tronFee:
                 return
             case let .blockchainFee(_, balance, requiredAmount):
                 let tonToken = TonToken.ton

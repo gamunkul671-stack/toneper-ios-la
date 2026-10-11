@@ -30,10 +30,6 @@ protocol NativeSwapViewModel: ObservableObject {
     var isSendFocused: Bool { get }
 
     var didTapClose: (() -> Void)? { get set }
-    var didTapPicker: ((KeeperCore.Token, KeeperCore.Token, Bool) -> Void)? { get set }
-    var didTapContinue: ((NativeSwapTransactionConfirmationModel) -> Void)? { get set }
-
-    var viewEvents: PassthroughSubject<SwapViewEvent, Never> { get }
     var viewState: PassthroughSubject<SwapViewState, Never> { get }
     var amountTextFieldFormatter: SendAmountTextFieldFormatter { get }
 
@@ -92,13 +88,13 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
     private let nativeSwapService: NativeSwapService
     private let swapAssetsStore: SwapAssetsStore
     private let currencyStore: CurrencyStore
-    private let ratesService: RatesService
     private let sendController: SendV3Controller
     private let amountFormatter: AmountFormatter
     private let analyticsProvider: AnalyticsProvider
     private let resolveJettonInfo: (TonSwift.Address, Network) async throws -> JettonInfo
     private let tokenizedAssetResolver: NativeSwapTokenizedAssetResolver
     private let transactionSentNotificationPatch: (inout [String: Any]) -> Void
+    private let utm: UtmParameters
 
     /// Helper services
     private let rateFormatter: RateFormatter
@@ -200,13 +196,13 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
         self.nativeSwapService = swapDependencies.nativeSwapService
         self.swapAssetsStore = swapDependencies.swapAssetsStore
         self.currencyStore = context.currencyStore
-        self.ratesService = swapDependencies.ratesService
         self.sendController = swapDependencies.sendController
         self.amountFormatter = context.amountFormatter
         self.analyticsProvider = context.analyticsProvider
         self.resolveJettonInfo = swapDependencies.resolveJettonInfo
         self.tokenizedAssetResolver = tokenizedAssetResolver
         self.transactionSentNotificationPatch = nativeSwapContext.transactionSentNotificationPatch
+        self.utm = nativeSwapContext.utm
 
         // Initialize helper services
         self.rateFormatter = RateFormatter(amountFormatter: amountFormatter)
@@ -251,10 +247,13 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
         let receiveSymbol = model.toToken.name
         let receiveFormatted = "\(TKLocales.Common.Numbers.approximate) \(receiveInput) \(receiveSymbol)"
 
-        analyticsProvider.log(event: .NativeSwap.click(
-            from: model.fromToken.analyticsSymbol,
-            to: model.toToken.analyticsSymbol
-        ))
+        analyticsProvider.log(
+            event: .NativeSwap.click(
+                from: model.fromToken.analyticsSymbol,
+                to: model.toToken.analyticsSymbol
+            ),
+            utm: utm
+        )
 
         didTapContinue?(
             NativeSwapTransactionConfirmationModel(
@@ -270,7 +269,8 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
                     toToken: model.toToken
                 ),
                 confirmation: confirmation,
-                transactionSentNotificationPatch: transactionSentNotificationPatch
+                transactionSentNotificationPatch: transactionSentNotificationPatch,
+                utm: utm
             )
         )
     }
@@ -303,8 +303,7 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
 
                 streamTask?.cancel()
                 let redSession = RedAnalyticsSessionHolder(
-                    analytics: analyticsProvider,
-                    configurationAssembly: configurationAssembly
+                    analytics: analyticsProvider
                 )
                 redSession.start(
                     flow: .swap,
@@ -332,7 +331,7 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
         updateViewState(.success)
         fetchAssets()
         requestInitialRates()
-        analyticsProvider.log(event: .NativeSwap.open())
+        analyticsProvider.log(event: .NativeSwap.open(), utm: utm)
     }
 
     private func requestInitialRates() {
@@ -505,7 +504,7 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
             }
             updateMaxAmountWithExactValue(amount)
         case .tron:
-            let amount = sendController.getTronUSDTMaximumAmount()
+            let amount = sendController.getTronMaximumAmount(token: .usdt)
             updateMaxAmountWithExactValue(amount)
         }
     }
@@ -632,11 +631,11 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
                 image = .urlImage(item.jettonInfo.imageURL)
             case .ton:
                 name = TonInfo.symbol
-                image = .image(.TKCore.Icons.Size44.tonLogo)
+                image = .image(.TKUIKit.Icons.Size44.tonLogo)
             }
         case .tron:
             name = TronSwift.USDT.symbol
-            image = .image(.App.Currency.Size44.usdt)
+            image = .image(.TKUIKit.Icons.Size44.currencyUsdt)
             network = "TRC20"
         }
 
@@ -734,7 +733,7 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
         case let .ton(token):
             amount = sendController.getMaximumAmount(token: token)
         case .tron:
-            amount = sendController.getTronUSDTMaximumAmount()
+            amount = sendController.getTronMaximumAmount(token: .usdt)
         }
 
         return amountFormatter.format(
@@ -755,7 +754,7 @@ final class NativeSwapViewModelImplementation: NativeSwapViewModel, NativeSwapMo
         case let .ton(token):
             sendController.isAmountAvailableToSend(amount: model.fromAmount.amount, token: token)
         case .tron:
-            sendController.isTronUSDTAmountAvailableToSend(amount: model.fromAmount.amount)
+            sendController.isTronAmountAvailableToSend(token: .usdt, amount: model.fromAmount.amount)
         }
     }
 

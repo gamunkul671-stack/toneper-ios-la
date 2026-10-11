@@ -5,7 +5,7 @@ import TKLocalize
 import TKUIKit
 import UIKit
 
-public protocol RampModuleOutput: AnyObject {
+protocol RampModuleOutput: AnyObject {
     var didTapReceiveTokens: (() -> Void)? { get set }
     var didTapSendTokens: (() -> Void)? { get set }
     var didTapLayoutItem: ((OnRampLayoutItem, OnRampLayout, RampDeeplinkParameters?, RampAsset?) -> Void)? { get set }
@@ -14,7 +14,7 @@ public protocol RampModuleOutput: AnyObject {
     var didClose: (() -> Void)? { get set }
 }
 
-public protocol RampModuleInput: AnyObject {
+protocol RampModuleInput: AnyObject {
     func set(currency: RemoteCurrency)
     var currentFiatCurrency: RemoteCurrency? { get }
 }
@@ -49,7 +49,6 @@ final class RampViewModelImplementation: RampViewModel, RampModuleOutput, RampMo
 
     let flow: RampFlow
     private let wallet: Wallet
-    let configuration: Configuration
     private let onRampService: OnRampService
     private let currenciesService: CurrenciesService
     private let currencyStore: CurrencyStore
@@ -63,7 +62,6 @@ final class RampViewModelImplementation: RampViewModel, RampModuleOutput, RampMo
     init(
         flow: RampFlow,
         wallet: Wallet,
-        configuration: Configuration,
         onRampService: OnRampService,
         currenciesService: CurrenciesService,
         currencyStore: CurrencyStore,
@@ -71,7 +69,6 @@ final class RampViewModelImplementation: RampViewModel, RampModuleOutput, RampMo
     ) {
         self.flow = flow
         self.wallet = wallet
-        self.configuration = configuration
         self.onRampService = onRampService
         self.currenciesService = currenciesService
         self.currencyStore = currencyStore
@@ -79,8 +76,6 @@ final class RampViewModelImplementation: RampViewModel, RampModuleOutput, RampMo
     }
 
     func viewDidLoad() {
-        let navigationTitle: String? = configuration.featureEnabled(.multichainEnabled) ? nil : flow.title
-        didUpdateTitleView?(TKUINavigationBarTitleView.Model(title: navigationTitle))
         buildSnapshot()
         Task { await loadOnRampLayout() }
     }
@@ -91,26 +86,21 @@ final class RampViewModelImplementation: RampViewModel, RampModuleOutput, RampMo
         buildSnapshot()
 
         do {
-            let layout: OnRampLayout
-            if configuration.featureEnabled(.multichainEnabled) {
-                let allCurrencies = try await currenciesService.loadCurrencies()
-                fiatCurrencies = allCurrencies.filter { $0.currencyType == .fiat }
-                if currentFiatCurrency == nil {
-                    let code = currencyStore.getState().code
-                    currentFiatCurrency = fiatCurrencies.first(where: { $0.code == code }) ?? .default
-                }
-                layout = try await onRampService.getLayout(
-                    flow: flow.api,
-                    currency: currentFiatCurrency?.code
-                )
-            } else {
-                fiatCurrencies = []
-                layout = try await onRampService.getLayout(flow: flow.api, currency: nil)
+            let allCurrencies = try await currenciesService.loadCurrencies()
+            fiatCurrencies = allCurrencies.filter { $0.currencyType == .fiat }
+            if currentFiatCurrency == nil {
+                let code = currencyStore.getState().code
+                currentFiatCurrency = fiatCurrencies.first(where: { $0.code == code }) ?? .default
             }
+            let layout = try await onRampService.getLayout(
+                flow: flow.api,
+                currency: currentFiatCurrency?.code,
+                walletId: wallet.multichainWalletId
+            )
 
             onRampLayout = layout
                 .filteredByCashOrCryptoAvailability(isAvailable: wallet.isRampCashOrCryptoAvailable)
-                .filteredByTRC20Availability(isAvailable: wallet.isTronAvailable)
+                .filteredByTRC20Availability(isAvailable: wallet.tron != nil)
             state = .loaded
             buildSnapshot()
             if let onRampLayout {
@@ -187,7 +177,7 @@ private extension RampViewModelImplementation {
                 fromToken: params.fromToken,
                 fromNetwork: params.fromNetwork
             ) else { return }
-            guard !asset.isTronNetwork || wallet.isTronAvailable else { return }
+            guard !asset.isTronNetwork || wallet.tron != nil else { return }
             guard let layoutItem = layoutItemsForMatching.first(where: { item in
                 (item.assets ?? []).contains { $0.assetId == asset.assetId && $0.symbol == asset.symbol && $0.network == asset.network }
             }) else { return }

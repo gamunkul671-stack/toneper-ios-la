@@ -5,14 +5,11 @@ public struct BootConfigurations: Codable {
     let mainnet: BootConfiguration
     @usableFromInline
     let testnet: BootConfiguration
-    @usableFromInline
-    let tetra: BootConfiguration
 }
 
 public struct BootConfiguration: Codable, Equatable {
     public let tonapiV2Endpoint: String
     public let tonapiTestnetHost: String
-    public let tonAPISSEEndpoint: String
     public let tonAPISSEEndpointV2: String?
     public let batteryHost: String
     public let tonApiV2Key: String
@@ -52,7 +49,46 @@ public struct BootConfiguration: Codable, Equatable {
     public let tronSwapUrl: String
     public let tronSwapTitle: String
     public let tonkeeperApiUrl: String?
+    /// Analytics ingestion host. Scheme and host only — the path is appended by the sender.
+    /// Absent means the endpoint compiled into the bundle stands.
+    public let aptabaseEndpoint: String?
     public let multichainHelpUrl: URL?
+    public let multichain: Endpoint
+    public let trading: Endpoint
+    public let explorers: [ChainExplorer]
+
+    public struct Endpoint: Codable, Equatable {
+        public let domain: URL
+        public let realtime: URL?
+    }
+
+    public struct ChainExplorer: Codable, Equatable {
+        public let chain: String
+        public let name: String
+        /// Transaction page template carrying a `{tx_hash}` placeholder.
+        public let url: String
+        /// Token page template carrying a `{token_address}` placeholder. Absent on chains without tokens.
+        public let tokenURL: String?
+
+        public init(
+            chain: String,
+            name: String,
+            url: String,
+            tokenURL: String?
+        ) {
+            self.chain = chain
+            self.name = name
+            self.url = url
+            self.tokenURL = tokenURL
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case chain
+            case name
+            case url
+            case tokenURL = "token_url"
+        }
+    }
 
     public struct Flags: Codable, Equatable {
         public let isSwapDisable: Bool
@@ -72,11 +108,13 @@ public struct BootConfiguration: Codable, Equatable {
 }
 
 extension BootConfiguration {
+    /// Used until the boot configuration answers, and whenever it answers without a realtime host.
+    static let defaultMultichainRealtimeURL = URL(string: "wss://rt.tonkeeper.com/connection/websocket")!
+
     static var empty: BootConfiguration {
         BootConfiguration(
             tonapiV2Endpoint: "",
             tonapiTestnetHost: "",
-            tonAPISSEEndpoint: "",
             tonAPISSEEndpointV2: nil,
             batteryHost: "",
             tonApiV2Key: "",
@@ -116,7 +154,14 @@ extension BootConfiguration {
             tronSwapUrl: "https://widget.letsexchange.io/en?affiliate_id=ffzymmunvvyxyypo&coin_from=ton&coin_to=USDT-TRC20&is_iframe=true",
             tronSwapTitle: "LetsExchange",
             tonkeeperApiUrl: nil,
-            multichainHelpUrl: URL(string: "https://tonkeeper.helpscoutdocs.com/article/137-multichain#Transfer-fees-for-USDT-TRC20-tHzDd")
+            aptabaseEndpoint: nil,
+            multichainHelpUrl: URL(string: "https://tonkeeper.helpscoutdocs.com/article/137-multichain#Transfer-fees-for-USDT-TRC20-tHzDd"),
+            multichain: Endpoint(
+                domain: URL(string: "https://multi.tonkeeper.com")!,
+                realtime: defaultMultichainRealtimeURL
+            ),
+            trading: Endpoint(domain: URL(string: "https://trading.tonkeeper.com")!, realtime: nil),
+            explorers: []
         )
     }
 }

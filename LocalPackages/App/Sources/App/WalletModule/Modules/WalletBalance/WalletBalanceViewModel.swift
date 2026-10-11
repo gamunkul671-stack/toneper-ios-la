@@ -1,5 +1,6 @@
 import Foundation
 import KeeperCore
+import SwiftUI
 import TKCore
 import TKLocalize
 import TKUIKit
@@ -10,6 +11,7 @@ protocol WalletBalanceModuleOutput: AnyObject {
     var didSelectTon: ((Wallet) -> Void)? { get set }
     var didSelectJetton: ((Wallet, JettonItem, Bool) -> Void)? { get set }
     var didSelectTronUSDT: ((Wallet) -> Void)? { get set }
+    var didSelectTronTRX: ((Wallet) -> Void)? { get set }
     var didSelectEthena: ((Wallet) -> Void)? { get set }
     var didSelectStakingItem: ((
         _ wallet: Wallet,
@@ -35,7 +37,10 @@ protocol WalletBalanceModuleOutput: AnyObject {
 
     var didRequirePasscode: (() async -> String?)? { get set }
 
-    var homeBannersViewModel: WalletBalanceHomeBannersViewModel { get }
+    var didTapOpenCollectibles: (() -> Void)? { get set }
+    var didSelectNFT: ((Wallet, NFT) -> Void)? { get set }
+
+    var didRequestBannerDeeplinkHandling: ((_ deeplink: Deeplink, _ utm: UtmParameters) -> Void)? { get set }
 }
 
 protocol WalletBalanceModuleInput: AnyObject {}
@@ -46,6 +51,7 @@ protocol WalletBalanceViewModel: AnyObject {
     var didUpdateItems: (([WalletBalance.ListItem: WalletBalanceListCell.Configuration]) -> Void)? { get set }
 
     var didChangeWallet: (() -> Void)? { get set }
+    var didChangeHostedViewModels: (() -> Void)? { get set }
     var didUpdateHeader: ((BalanceHeaderView.Model) -> Void)? { get set }
     var didCopy: ((ToastPresenter.Configuration) -> Void)? { get set }
 
@@ -54,12 +60,18 @@ protocol WalletBalanceViewModel: AnyObject {
     @MainActor
     func viewDidLoad()
     @MainActor
+    func viewWillAppear()
+    @MainActor
+    func viewDidDisappear()
+    @MainActor
     func getListItemCellConfiguration(identifier: String) -> WalletBalanceListCell.Configuration?
     @MainActor
     func getNotificationItemCellConfiguration(identifier: String) -> NotificationBannerCell.Configuration?
 
-    var shouldShowBannersSection: Bool { get }
+    @MainActor
+    var collectiblesViewModel: WalletBalanceMultichainCollectiblesViewModel { get }
 
+    @MainActor
     var homeBannersViewModel: WalletBalanceHomeBannersViewModel { get }
 
     @MainActor
@@ -67,12 +79,20 @@ protocol WalletBalanceViewModel: AnyObject {
 
     @MainActor
     func tapCryptoAssetsOpen()
+
+    @MainActor
+    func expandMoreAssets()
+
+    @MainActor
+    var moreAssetsPreviewAvatars: [AssetAvatarViewImageSource] { get }
 }
 
 struct WalletBalanceListModel: @unchecked Sendable {
+    let walletId: String?
     let snapshot: WalletBalance.Snapshot
     let listItemsConfigurations: [String: WalletBalanceListCell.Configuration]
     let notificationItemsConfigurations: [String: NotificationBannerCell.Configuration]
+    let moreAssetsPreviewAvatars: [AssetAvatarViewImageSource]
 }
 
 final class WalletBalanceViewModelImplementation:
@@ -89,6 +109,7 @@ final class WalletBalanceViewModelImplementation:
     var didSelectTon: ((Wallet) -> Void)?
     var didSelectJetton: ((Wallet, JettonItem, Bool) -> Void)?
     var didSelectTronUSDT: ((Wallet) -> Void)?
+    var didSelectTronTRX: ((Wallet) -> Void)?
     var didSelectEthena: ((Wallet) -> Void)?
     var didSelectStakingItem: ((
         _ wallet: Wallet,
@@ -114,50 +135,42 @@ final class WalletBalanceViewModelImplementation:
 
     var didRequirePasscode: (() async -> String?)?
 
+    var didTapOpenCollectibles: (() -> Void)?
+    var didSelectNFT: ((Wallet, NFT) -> Void)?
+
     // MARK: - WalletBalanceViewModel
 
     var didChangeWallet: (() -> Void)?
+    var didChangeHostedViewModels: (() -> Void)?
+    var didRequestBannerDeeplinkHandling: ((_ deeplink: Deeplink, _ utm: UtmParameters) -> Void)?
     var didUpdateHeader: ((BalanceHeaderView.Model) -> Void)?
     var didCopy: ((ToastPresenter.Configuration) -> Void)?
     private var loadBalanceTrace: Trace?
 
     func viewDidLoad() {
-        let balanceItems = try? balanceListModel.getItems()
-        let setupState = setupModel.getState()
-        let notifications = Array(notificationStore.getState())
-
-        syncQueue.async {
-            self.balanceListItems = balanceItems
-            self.setupState = setupState
-            self.notifications = notifications
-        }
+        let walletViewModel = activateWalletViewModel(for: try? walletsStore.activeWallet)
+        applyWalletContentImmediately(walletViewModel.content)
         setupObservations()
 
-        let listModel = createWalletBalanceListModel(
-            balanceListItems: balanceItems,
-            setupState: setupState,
-            notifications: notifications
-        )
-        self.listModel = listModel
-        didUpdateSnapshot?(listModel.snapshot, false)
-
-        if let totalBalanceModelState = try? totalBalanceModel.getState() {
-            let model = syncQueue.sync {
-                createHeaderModel(totalBalanceModelState: totalBalanceModelState)
-            }
-            didUpdateHeader?(model)
+        Task { @MainActor [weak self] in
+            await self?.walletViewModel.load()
         }
+    }
+
+    func viewWillAppear() {
+        isOnScreen = true
+        activate(wallet: try? walletsStore.activeWallet)
+        walletViewModel.didAppear()
+    }
+
+    func viewDidDisappear() {
+        isOnScreen = false
+        walletViewModel.didDisappear()
     }
 
     func reloadData() {
-        balanceLoader.loadActiveWalletBalance()
-    }
-
-    private func refreshHeaderLocked() {
-        guard let totalBalanceModelState = try? self.totalBalanceModel.getState() else { return }
-        let model = self.createHeaderModel(totalBalanceModelState: totalBalanceModelState)
-        DispatchQueue.main.async {
-            self.didUpdateHeader?(model)
+        Task { @MainActor [weak self] in
+            await self?.walletViewModel.reload()
         }
     }
 
@@ -175,90 +188,148 @@ final class WalletBalanceViewModelImplementation:
 
     @MainActor
     private var listModel = WalletBalanceListModel(
+        walletId: nil,
         snapshot: WalletBalance.Snapshot(),
         listItemsConfigurations: [:],
-        notificationItemsConfigurations: [:]
+        notificationItemsConfigurations: [:],
+        moreAssetsPreviewAvatars: []
     )
-    private var balanceListItems: WalletBalanceBalanceModel.BalanceListItems?
-    private var setupState: WalletBalanceSetupModel.State?
+    private var walletContent: WalletBalanceWalletViewModel.Content?
     private var notifications = [NotificationModel]()
+    @MainActor
     private var stakingUpdateTimer: DispatchSourceTimer?
+    @MainActor
+    private var isOnScreen = false
 
-    // MARK: - Mapper
+    @MainActor
+    var moreAssetsPreviewAvatars: [AssetAvatarViewImageSource] {
+        listModel.moreAssetsPreviewAvatars
+    }
 
     // MARK: - Dependencies
 
-    private let balanceListModel: WalletBalanceBalanceModel
     private let balanceLoader: BalanceLoader
-    private let setupModel: WalletBalanceSetupModel
-    private let totalBalanceModel: WalletTotalBalanceModel
     private let walletsStore: WalletsStore
     private let notificationStore: InternalNotificationsStore
     private let configuration: Configuration
     private let appSettingsStore: AppSettingsStore
     private let listMapper: WalletBalanceListMapper
-    private let headerMapper: WalletBalanceHeaderMapper
     private let urlOpener: URLOpener
-    private let appSettings: AppSettings
-    private let tooltipsService: TooltipsService
-    let homeBannersViewModel: WalletBalanceHomeBannersViewModel
 
-    private var isBannersSectionVisible = false
+    private let makeWalletViewModel: (Wallet) -> WalletBalanceWalletViewModel
+    @MainActor
+    private var walletViewModels = [String: WalletBalanceWalletViewModel]()
+    @MainActor
+    private var walletViewModel: WalletBalanceWalletViewModel
 
-    var shouldShowBannersSection: Bool {
-        isBannersSectionVisible
+    @MainActor
+    var homeBannersViewModel: WalletBalanceHomeBannersViewModel {
+        walletViewModel.homeBannersViewModel
     }
 
+    @MainActor
+    var collectiblesViewModel: WalletBalanceMultichainCollectiblesViewModel {
+        walletViewModel.collectiblesViewModel
+    }
+
+    @MainActor
     init(
-        balanceListModel: WalletBalanceBalanceModel,
+        wallet: Wallet,
         balanceLoader: BalanceLoader,
-        setupModel: WalletBalanceSetupModel,
-        totalBalanceModel: WalletTotalBalanceModel,
         walletsStore: WalletsStore,
         notificationStore: InternalNotificationsStore,
         configuration: Configuration,
         appSettingsStore: AppSettingsStore,
         listMapper: WalletBalanceListMapper,
-        headerMapper: WalletBalanceHeaderMapper,
         urlOpener: URLOpener,
-        appSettings: AppSettings,
-        tooltipsService: TooltipsService,
-        homeBannersViewModel: WalletBalanceHomeBannersViewModel
+        makeWalletViewModel: @escaping (Wallet) -> WalletBalanceWalletViewModel
     ) {
-        self.balanceListModel = balanceListModel
         self.balanceLoader = balanceLoader
-        self.setupModel = setupModel
-        self.totalBalanceModel = totalBalanceModel
         self.walletsStore = walletsStore
         self.notificationStore = notificationStore
         self.configuration = configuration
         self.appSettingsStore = appSettingsStore
         self.listMapper = listMapper
-        self.headerMapper = headerMapper
         self.urlOpener = urlOpener
-        self.appSettings = appSettings
-        self.tooltipsService = tooltipsService
-        self.homeBannersViewModel = homeBannersViewModel
+        self.makeWalletViewModel = makeWalletViewModel
+
+        let walletViewModel = makeWalletViewModel(wallet)
+        walletViewModels = [wallet.id: walletViewModel]
+        self.walletViewModel = walletViewModel
+        bind(walletViewModel)
     }
 
     @MainActor
-    func bindBannersSectionVisibility() {
-        homeBannersViewModel.onSectionVisibilityChanged = { [weak self] isVisible in
-            self?.didUpdateBannersSectionVisibility(isVisible: isVisible)
+    private func activateWalletViewModel(for wallet: Wallet?) -> WalletBalanceWalletViewModel {
+        guard let wallet else { return walletViewModel }
+        let viewModel = self.walletViewModel(for: wallet)
+        if viewModel !== walletViewModel {
+            walletViewModel.resignActive()
+            walletViewModel = viewModel
+            didChangeHostedViewModels?()
         }
-        let isVisible = homeBannersViewModel.isSectionVisible
-        syncQueue.sync { [weak self] in
-            self?.isBannersSectionVisible = isVisible
+        if let model = viewModel.headerViewModel.model {
+            didUpdateHeader?(model)
+        }
+        return viewModel
+    }
+
+    @MainActor
+    private func walletViewModel(for wallet: Wallet) -> WalletBalanceWalletViewModel {
+        if let viewModel = walletViewModels[wallet.id] {
+            return viewModel
+        }
+
+        let viewModel = makeWalletViewModel(wallet)
+        walletViewModels[wallet.id] = viewModel
+        bind(viewModel)
+        return viewModel
+    }
+
+    @MainActor
+    private func bind(_ viewModel: WalletBalanceWalletViewModel) {
+        viewModel.didUpdateContent = { [weak self, weak viewModel] content in
+            guard let self, let viewModel, viewModel === walletViewModel else { return }
+            didUpdateWalletContent(content)
+        }
+        viewModel.headerViewModel.didUpdateModel = { [weak self, weak viewModel] model in
+            guard let self, let viewModel, viewModel === walletViewModel else { return }
+            didUpdateHeader?(model)
+        }
+        viewModel.headerViewModel.onWithdraw = { [weak self] wallet in
+            self?.didTapWithdraw?(wallet)
+        }
+        viewModel.headerViewModel.onDeposit = { [weak self] wallet in
+            self?.didTapDeposit?(wallet)
+        }
+        viewModel.headerViewModel.onSwap = { [weak self] wallet in
+            self?.didTapSwap?(wallet)
+        }
+        viewModel.headerViewModel.onStake = { [weak self] wallet in
+            self?.didTapStake?(wallet)
+        }
+        viewModel.headerViewModel.onBattery = { [weak self] wallet in
+            self?.didTapBattery?(wallet)
+        }
+        viewModel.headerViewModel.onBackup = { [weak self] wallet in
+            self?.didTapBackup?(wallet)
+        }
+        viewModel.homeBannersViewModel.onOpenDeeplink = { [weak self] deeplink, utm in
+            self?.didRequestBannerDeeplinkHandling?(deeplink, utm)
+        }
+        viewModel.collectiblesViewModel.onTapOpenCollectibles = { [weak self] in
+            self?.didTapOpenCollectibles?()
+        }
+        viewModel.collectiblesViewModel.onSelectNFT = { [weak self, weak viewModel] nft in
+            guard let viewModel else { return }
+            self?.didSelectNFT?(viewModel.wallet, nft)
         }
     }
 
     @MainActor
     func tapCryptoAssetsManage() {
-        guard let balanceListItems,
-              balanceListItems.canManage
-        else {
-            return
-        }
+        let balanceListItems = walletViewModel.content.balanceListItems
+        guard balanceListItems.canManage else { return }
         didTapManage?(balanceListItems.wallet)
     }
 
@@ -267,51 +338,31 @@ final class WalletBalanceViewModelImplementation:
         didTapOpenCryptoAssets?()
     }
 
-    private func didUpdateBannersSectionVisibility(isVisible: Bool) {
-        syncQueue.async { [weak self] in
-            self?.applyBannersSectionVisibility(isVisible: isVisible)
-        }
-    }
-
-    private func applyBannersSectionVisibility(isVisible: Bool) {
-        let wasShowing = shouldShowBannersSection
-        isBannersSectionVisible = isVisible
-        let isShowing = shouldShowBannersSection
-        guard wasShowing != isShowing else { return }
-
-        let listModel = createWalletBalanceListModel(
-            balanceListItems: balanceListItems,
-            setupState: setupState,
-            notifications: notifications
-        )
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.listModel = listModel
-            self.didUpdateSnapshot?(listModel.snapshot, !isShowing)
-        }
+    @MainActor
+    func expandMoreAssets() {
+        walletViewModel.expandMoreAssets()
     }
 
     private func setupObservations() {
-        totalBalanceModel.didUpdateState = { [weak self] state in
-            self?.didUpdateTotalBalanceState(state)
-        }
-        balanceListModel.didUpdateItems = { [weak self] items in
-            guard let self else { return }
-            syncQueue.async {
-                self.didUpdateBalanceItems(balanceListItems: items)
-            }
-        }
-        setupModel.didUpdateState = { [weak self] state in
-            guard let self else { return }
-            syncQueue.async {
-                self.didUpdateSetupState(setupState: state)
-            }
-        }
-        walletsStore.addObserver(self) { _, event in
+        walletsStore.addObserver(self) { observer, event in
             switch event {
-            case .didChangeActiveWallet:
-                DispatchQueue.main.async {
-                    self.didChangeWallet?()
+            case let .didChangeActiveWallet(_, wallet):
+                Task { @MainActor [weak observer] in
+                    guard let observer else { return }
+                    observer.activate(wallet: wallet)
+                    observer.discardOrphanedWalletViewModels()
+                }
+            case .didAddWallets:
+                Task { @MainActor [weak observer] in
+                    observer?.discardOrphanedWalletViewModels()
+                }
+            case let .didDeleteWallet(wallet):
+                Task { @MainActor [weak observer] in
+                    observer?.discardWalletViewModel(id: wallet.id)
+                }
+            case .didDeleteAll:
+                Task { @MainActor [weak observer] in
+                    observer?.discardWalletViewModels()
                 }
             default:
                 break
@@ -326,70 +377,125 @@ final class WalletBalanceViewModelImplementation:
             }
         }
 
-        configuration.addUpdateObserver(self) { observer in
+        balanceLoader.addUpdateObserver(self) { observer, update in
             observer.syncQueue.async {
-                guard let totalBalanceModelState = try? observer.totalBalanceModel.getState() else {
-                    return
-                }
-                let model = observer.createHeaderModel(totalBalanceModelState: totalBalanceModelState)
-                DispatchQueue.main.async {
-                    observer.didUpdateHeader?(model)
-                }
+                observer.trackLoadBalance(update: update)
             }
         }
     }
 
-    private func didUpdateBalanceItems(balanceListItems: WalletBalanceBalanceModel.BalanceListItems) {
-        self.balanceListItems = balanceListItems
-        let listModel = self.createWalletBalanceListModel(
-            balanceListItems: balanceListItems,
-            setupState: setupState,
-            notifications: notifications
-        )
-        DispatchQueue.main.async {
-            self.listModel = listModel
-            self.didUpdateSnapshot?(listModel.snapshot, false)
+    @MainActor
+    private func activate(wallet: Wallet?) {
+        let previous = walletViewModel
+        let viewModel = activateWalletViewModel(for: wallet)
+        guard viewModel !== previous else { return }
+
+        applyWalletContentImmediately(viewModel.content)
+        didChangeWallet?()
+        if isOnScreen {
+            viewModel.didAppear()
         }
-        self.stopStakingItemsUpdateTimer()
-        self.startStakingItemsUpdateTimer(
-            wallet: balanceListItems.wallet,
-            stakingItems: balanceListItems.items.getStakingItems()
-        )
+        Task { @MainActor [weak self] in
+            guard let self, viewModel === walletViewModel else { return }
+            await viewModel.load()
+        }
     }
 
-    private func didUpdateSetupState(setupState: WalletBalanceSetupModel.State?) {
-        let hadSetupSection = self.setupState != nil
-        self.setupState = setupState
-        let listModel = self.createWalletBalanceListModel(
-            balanceListItems: balanceListItems,
-            setupState: setupState,
+    @MainActor
+    private func discardWalletViewModel(id: String) {
+        guard let viewModel = walletViewModels.removeValue(forKey: id) else { return }
+        guard viewModel !== walletViewModel else { return }
+        viewModel.resignActive()
+    }
+
+    @MainActor
+    private func discardOrphanedWalletViewModels() {
+        let walletIds = Set(walletsStore.wallets.map(\.id))
+        for (id, viewModel) in walletViewModels where !walletIds.contains(id) {
+            guard viewModel !== walletViewModel else { continue }
+            walletViewModels[id] = nil
+            viewModel.resignActive()
+        }
+    }
+
+    @MainActor
+    private func discardWalletViewModels() {
+        for viewModel in walletViewModels.values {
+            viewModel.resignActive()
+        }
+        walletViewModels = [walletViewModel.wallet.id: walletViewModel]
+    }
+
+    @MainActor
+    private func applyWalletContentImmediately(_ content: WalletBalanceWalletViewModel.Content) {
+        let notifications = Array(notificationStore.getState())
+        let listModel = createWalletBalanceListModel(
+            walletContent: content,
             notifications: notifications
         )
-        let animateRemoval = hadSetupSection && setupState == nil
-        DispatchQueue.main.async {
-            self.listModel = listModel
-            self.didUpdateSnapshot?(listModel.snapshot, animateRemoval)
+        applyListModel(listModel, isAnimated: false)
+        startStakingItemsUpdateTimer(for: content)
+        syncQueue.async { [weak self] in
+            guard let self else { return }
+            walletContent = content
+            self.notifications = Array(notificationStore.getState())
+        }
+    }
+
+    @MainActor
+    private func didUpdateWalletContent(_ content: WalletBalanceWalletViewModel.Content) {
+        syncQueue.async { [weak self] in
+            self?.applyWalletContent(content)
+        }
+        startStakingItemsUpdateTimer(for: content)
+    }
+
+    private func applyWalletContent(_ content: WalletBalanceWalletViewModel.Content) {
+        let previous = walletContent
+        walletContent = content
+        let listModel = createWalletBalanceListModel(
+            walletContent: content,
+            notifications: notifications
+        )
+        let isSameWallet = previous?.balanceListItems.wallet == content.balanceListItems.wallet
+        let isAnimated = isSameWallet
+            && ((previous?.showsBannersSection == true && !content.showsBannersSection)
+                || (previous?.setupState != nil && content.setupState == nil))
+        DispatchQueue.main.async { [weak self] in
+            self?.applyListModel(listModel, isAnimated: isAnimated)
+        }
+    }
+
+    private func trackLoadBalance(update: BalanceLoaderUpdate) {
+        guard (try? walletsStore.activeWallet) == update.wallet else { return }
+        if update.isLoading {
+            if loadBalanceTrace == nil {
+                loadBalanceTrace = Trace(name: "load_balance")
+            }
+        } else {
+            loadBalanceTrace?.stop()
+            loadBalanceTrace = nil
         }
     }
 
     private func didUpdateNotifications(notifications: [NotificationModel]) {
         self.notifications = notifications
         let listModel = self.createWalletBalanceListModel(
-            balanceListItems: balanceListItems,
-            setupState: setupState,
+            walletContent: walletContent,
             notifications: notifications
         )
         DispatchQueue.main.async {
-            self.listModel = listModel
-            self.didUpdateSnapshot?(listModel.snapshot, false)
+            self.applyListModel(listModel, isAnimated: false)
         }
     }
 
     private func createWalletBalanceListModel(
-        balanceListItems: WalletBalanceBalanceModel.BalanceListItems?,
-        setupState: WalletBalanceSetupModel.State?,
+        walletContent: WalletBalanceWalletViewModel.Content?,
         notifications: [NotificationModel]
     ) -> WalletBalanceListModel {
+        let balanceListItems = walletContent?.balanceListItems
+        let setupState = walletContent?.setupState
+        let isMoreAssetsExpanded = walletContent?.isMoreAssetsExpanded ?? false
         var snapshot = WalletBalance.Snapshot()
         var listItemsConfigurations = [String: WalletBalanceListCell.Configuration]()
         var notificationItemsConfigurations = [String: NotificationBannerCell.Configuration]()
@@ -404,27 +510,36 @@ final class WalletBalanceViewModelImplementation:
         snapshot.appendSections([.balanceHeader])
         snapshot.appendItems([.balanceHeader], toSection: .balanceHeader)
 
-        if shouldShowBannersSection {
+        if walletContent?.showsBannersSection == true {
             snapshot.appendSections([.banners])
             snapshot.appendItems([.banners], toSection: .banners)
         }
 
-        if let setupState {
-            let (section, cellConfigurations) = createSetupSection(setupState: setupState)
+        if let setupState,
+           let (section, cellConfigurations) = createSetupSection(setupState: setupState)
+        {
             listItemsConfigurations.merge(cellConfigurations) { $1 }
             snapshot.appendSections([.setup(section)])
             snapshot.appendItems(section.items.map { .listItem($0) }, toSection: .setup(section))
         }
 
+        var moreAssetsPreviewAvatars = [AssetAvatarViewImageSource]()
         if let balanceListItems {
             snapshot.appendSections([.cryptoAssetsHeader(canManage: balanceListItems.canManage)])
             snapshot.appendItems([.cryptoAssetsHeader], toSection: .cryptoAssetsHeader(canManage: balanceListItems.canManage))
 
-            let (section, cellConfigurations) = createBalanceSection(balanceListItems: balanceListItems)
+            let (section, cellConfigurations, previewAvatars) = createBalanceSection(
+                balanceListItems: balanceListItems,
+                isMoreAssetsExpanded: isMoreAssetsExpanded
+            )
+            moreAssetsPreviewAvatars = previewAvatars
             listItemsConfigurations.merge(cellConfigurations) { $1 }
             snapshot.appendSections([.balance(section)])
-            snapshot.appendItems(section.items.map { .listItem($0) }, toSection: .balance(section))
+            snapshot.appendItems(mapBalanceSnapshotItems(section.items), toSection: .balance(section))
         }
+
+        snapshot.appendSections([.collectibles])
+        snapshot.appendItems([.collectibles], toSection: .collectibles)
 
         if #available(iOS 15.0, *) {
             snapshot.reconfigureItems(snapshot.itemIdentifiers)
@@ -433,17 +548,33 @@ final class WalletBalanceViewModelImplementation:
         }
 
         return WalletBalanceListModel(
+            walletId: walletContent?.balanceListItems.wallet.id,
             snapshot: snapshot,
             listItemsConfigurations: listItemsConfigurations,
-            notificationItemsConfigurations: notificationItemsConfigurations
+            notificationItemsConfigurations: notificationItemsConfigurations,
+            moreAssetsPreviewAvatars: moreAssetsPreviewAvatars
         )
     }
 
+    @MainActor
+    private func applyListModel(_ listModel: WalletBalanceListModel, isAnimated: Bool) {
+        guard listModel.walletId == nil || listModel.walletId == walletViewModel.wallet.id else { return }
+        self.listModel = listModel
+        didUpdateSnapshot?(listModel.snapshot, isAnimated)
+    }
+
     private func createBalanceSection(
-        balanceListItems: WalletBalanceBalanceModel.BalanceListItems
-    ) -> (section: WalletBalance.BalanceItemsSection, cellConfigurations: [String: WalletBalanceListCell.Configuration]) {
+        balanceListItems: WalletBalanceBalanceModel.BalanceListItems,
+        isMoreAssetsExpanded: Bool
+    ) -> (
+        section: WalletBalance.BalanceItemsSection,
+        cellConfigurations: [String: WalletBalanceListCell.Configuration],
+        moreAssetsPreviewAvatars: [AssetAvatarViewImageSource]
+    ) {
         var cellConfigurations = [String: WalletBalanceListCell.Configuration]()
         var sectionItems = [WalletBalance.ListItem]()
+        var builtItems = [(listItem: WalletBalance.ListItem, balanceItem: WalletBalanceBalanceModel.Item)]()
+
         for balanceListItem in balanceListItems.items {
             switch balanceListItem.balanceItem {
             case let .ton(item):
@@ -459,9 +590,9 @@ final class WalletBalanceViewModelImplementation:
                     self?.didSelectTon?(balanceListItems.wallet)
                 }
                 cellConfigurations[item.id] = cellConfiguration
-                sectionItems.append(sectionItem)
+                builtItems.append((sectionItem, balanceListItem))
             case let .jetton(item):
-                let isNetworkBadgeVisible = item.jetton.jettonInfo.isTonUSDT && balanceListItems.wallet.isTronTurnOn
+                let isNetworkBadgeVisible = item.jetton.jettonInfo.isTonUSDT && balanceListItems.wallet.tron != nil
                 let cellConfiguration = listMapper.mapJettonItem(
                     item,
                     isSecure: balanceListItems.isSecure,
@@ -474,7 +605,7 @@ final class WalletBalanceViewModelImplementation:
                     self?.didSelectJetton?(balanceListItems.wallet, item.jetton, !item.price.isZero)
                 }
                 cellConfigurations[item.id] = cellConfiguration
-                sectionItems.append(sectionItem)
+                builtItems.append((sectionItem, balanceListItem))
             case let .staking(item):
                 let cellConfiguration = listMapper.mapStakingItem(
                     item,
@@ -495,12 +626,14 @@ final class WalletBalanceViewModelImplementation:
                     self.didSelectStakingItem?(balanceListItems.wallet, poolInfo, item.info)
                 }
                 cellConfigurations[item.id] = cellConfiguration
-                sectionItems.append(sectionItem)
+                builtItems.append((sectionItem, balanceListItem))
             case let .tronUSDT(item):
                 if
                     configuration.flag(\.tronDisabled, network: balanceListItems.wallet.network),
                     item.amount.isZero
-                { continue }
+                {
+                    continue
+                }
 
                 let cellConfiguration = listMapper.mapTronUSDTItem(
                     item,
@@ -513,7 +646,26 @@ final class WalletBalanceViewModelImplementation:
                     self?.didSelectTronUSDT?(balanceListItems.wallet)
                 }
                 cellConfigurations[item.id] = cellConfiguration
-                sectionItems.append(sectionItem)
+                builtItems.append((sectionItem, balanceListItem))
+            case let .tronTRX(item):
+                if
+                    configuration.flag(\.tronDisabled, network: balanceListItems.wallet.network),
+                    item.amount.isZero
+                {
+                    continue
+                }
+
+                let cellConfiguration = listMapper.mapTronTRXItem(
+                    item,
+                    isSecure: balanceListItems.isSecure
+                )
+                let sectionItem = WalletBalance.ListItem(
+                    identifier: item.id
+                ) { [weak self] in
+                    self?.didSelectTronTRX?(balanceListItems.wallet)
+                }
+                cellConfigurations[item.id] = cellConfiguration
+                builtItems.append((sectionItem, balanceListItem))
             case let .ethena(item):
                 let identifier = "ethena_\(item.id)"
                 let cellConfiguration = listMapper.mapEthenaItem(
@@ -542,33 +694,76 @@ final class WalletBalanceViewModelImplementation:
                     self?.didSelectEthena?(balanceListItems.wallet)
                 }
                 cellConfigurations[identifier] = cellConfiguration
-                sectionItems.append(sectionItem)
+                builtItems.append((sectionItem, balanceListItem))
             }
         }
 
+        let displayedItems = displayedBalanceItems(
+            from: builtItems,
+            isMoreAssetsExpanded: isMoreAssetsExpanded
+        )
+        sectionItems = displayedItems.map(\.listItem)
+
+        let moreAssetsPreviewAvatars: [AssetAvatarViewImageSource]
+        if !isMoreAssetsExpanded, builtItems.count > AssetsListLayout.moreButtonThreshold {
+            moreAssetsPreviewAvatars = builtItems
+                .dropFirst(AssetsListLayout.collapsedVisibleCount)
+                .prefix(2)
+                .map { WalletBalanceMoreAssetsPreviewMapper.previewAvatarSource(for: $0.balanceItem.balanceItem) }
+            sectionItems.append(
+                WalletBalance.ListItem(identifier: AssetsListLayout.moreAssetsItemIdentifier, onSelection: nil)
+            )
+        } else {
+            moreAssetsPreviewAvatars = []
+        }
+
         let section = WalletBalance.BalanceItemsSection(items: sectionItems)
-        return (section, cellConfigurations)
+        return (section, cellConfigurations, moreAssetsPreviewAvatars)
+    }
+
+    private func displayedBalanceItems(
+        from builtItems: [(listItem: WalletBalance.ListItem, balanceItem: WalletBalanceBalanceModel.Item)],
+        isMoreAssetsExpanded: Bool
+    ) -> [(listItem: WalletBalance.ListItem, balanceItem: WalletBalanceBalanceModel.Item)] {
+        if isMoreAssetsExpanded || builtItems.count <= AssetsListLayout.moreButtonThreshold {
+            return builtItems
+        }
+        return Array(builtItems.prefix(AssetsListLayout.collapsedVisibleCount))
+    }
+
+    private func mapBalanceSnapshotItems(_ items: [WalletBalance.ListItem]) -> [WalletBalance.SnapshotItem] {
+        items.map { item in
+            if item.identifier == AssetsListLayout.moreAssetsItemIdentifier {
+                return .moreAssets
+            }
+            return .listItem(item)
+        }
     }
 
     private func createSetupSection(
         setupState: WalletBalanceSetupModel.State
-    ) -> (section: WalletBalance.SetupSection, cellConfigurations: [String: WalletBalanceListCell.Configuration]) {
+    ) -> (section: WalletBalance.SetupSection, cellConfigurations: [String: WalletBalanceListCell.Configuration])? {
         var cellConfigurations = [String: WalletBalanceListCell.Configuration]()
         var sectionItems = [WalletBalance.ListItem]()
 
-        for item in setupState.items {
+        let items = setupState.items.filter { item in
+            if case .migration = item { return false }
+            return true
+        }
+        guard !items.isEmpty else { return nil }
+
+        for item in items {
             switch item {
             case .notifications:
                 let action: (Bool) -> Void = { [weak self] _ in
-                    guard let self else { return }
-                    Task {
-                        await self.setupModel.turnOnNotifications()
+                    Task { @MainActor [weak self] in
+                        await self?.walletViewModels[setupState.wallet.id]?.turnOnNotifications()
                     }
                 }
 
                 let configuration = self.listMapper.createNotificationsConfiguration()
                 let notificationsItem = WalletBalance.ListItem(
-                    identifier: item.rawValue,
+                    identifier: item.identifier,
                     accessory: .switch(
                         TKListItemSwitchAccessoryView.Configuration(
                             isOn: false,
@@ -579,54 +774,48 @@ final class WalletBalanceViewModelImplementation:
                         action(true)
                     }
                 )
-                cellConfigurations[item.rawValue] = configuration
+                cellConfigurations[item.identifier] = configuration
                 sectionItems.append(notificationsItem)
             case .backup:
                 let backupConfiguration = self.listMapper.createBackupConfiguration()
                 let backupItem = WalletBalance.ListItem(
-                    identifier: item.rawValue,
+                    identifier: item.identifier,
                     accessory: .chevron,
                     onSelection: { [weak self] in
-                        guard let self else { return }
-                        Task {
-                            await MainActor.run {
-                                self.didTapBackup?(setupState.wallet)
-                            }
+                        Task { @MainActor [weak self] in
+                            self?.didTapBackup?(setupState.wallet)
                         }
                     }
                 )
-                cellConfigurations[item.rawValue] = backupConfiguration
+                cellConfigurations[item.identifier] = backupConfiguration
                 sectionItems.append(backupItem)
+            case .migration:
+                break
             case .biometry:
                 let action: (Bool) -> Void = { [weak self] isOn in
-                    guard let self else { return }
-                    Task {
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        let walletViewModel = self.walletViewModel
                         do {
                             if isOn {
-                                guard let passcode = await self.didRequirePasscode?() else {
-                                    self.syncQueue.async {
-                                        self.didUpdateSetupState(setupState: setupState)
-                                    }
+                                guard let passcode = await didRequirePasscode?() else {
+                                    walletViewModel.republishContent()
                                     return
                                 }
-                                try await self.setupModel.turnOnBiometry(passcode: passcode)
+                                try await walletViewModel.turnOnBiometry(passcode: passcode)
                             } else {
-                                try await self.setupModel.turnOffBiometry()
+                                try await walletViewModel.turnOffBiometry()
                             }
                         } catch {
-                            await MainActor.run {
-                                self.didCopy?(.failed)
-                            }
-                            self.syncQueue.async {
-                                self.didUpdateSetupState(setupState: setupState)
-                            }
+                            didCopy?(.failed)
+                            walletViewModel.republishContent()
                         }
                     }
                 }
 
                 let biometryConfiguration = self.listMapper.createBiometryConfiguration()
                 let biometryItem = WalletBalance.ListItem(
-                    identifier: item.rawValue,
+                    identifier: item.identifier,
                     accessory: .switch(
                         TKListItemSwitchAccessoryView.Configuration(
                             isOn: false,
@@ -637,7 +826,7 @@ final class WalletBalanceViewModelImplementation:
                         action(true)
                     }
                 )
-                cellConfigurations[item.rawValue] = biometryConfiguration
+                cellConfigurations[item.identifier] = biometryConfiguration
                 sectionItems.append(biometryItem)
             }
         }
@@ -647,7 +836,9 @@ final class WalletBalanceViewModelImplementation:
             headerButtonConfiguration = .actionButtonConfiguration(category: .secondary, size: .small)
             headerButtonConfiguration?.content = TKButton.Configuration.Content(title: .plainString(TKLocales.Actions.done))
             headerButtonConfiguration?.action = { [weak self] in
-                self?.setupModel.finishSetup(for: setupState.wallet)
+                Task { @MainActor [weak self] in
+                    self?.walletViewModels[setupState.wallet.id]?.finishSetup()
+                }
             }
         }
 
@@ -659,6 +850,8 @@ final class WalletBalanceViewModelImplementation:
 
         let section = WalletBalance.SetupSection(
             items: sectionItems,
+            isFinishEnabled: setupState.isFinishEnable,
+            walletId: setupState.wallet.id,
             headerConfiguration: headerConfiguration
         )
         return (section, cellConfigurations)
@@ -724,6 +917,16 @@ final class WalletBalanceViewModelImplementation:
         return (section, cellConfigurations)
     }
 
+    @MainActor
+    private func startStakingItemsUpdateTimer(for content: WalletBalanceWalletViewModel.Content) {
+        stopStakingItemsUpdateTimer()
+        startStakingItemsUpdateTimer(
+            wallet: content.balanceListItems.wallet,
+            stakingItems: content.balanceListItems.items.getStakingItems()
+        )
+    }
+
+    @MainActor
     private func startStakingItemsUpdateTimer(
         wallet: Wallet,
         stakingItems: [WalletBalanceBalanceModel.Item]
@@ -744,6 +947,7 @@ final class WalletBalanceViewModelImplementation:
         self.stakingUpdateTimer = timer
     }
 
+    @MainActor
     private func stopStakingItemsUpdateTimer() {
         self.stakingUpdateTimer?.cancel()
         self.stakingUpdateTimer = nil
@@ -753,9 +957,8 @@ final class WalletBalanceViewModelImplementation:
         wallet: Wallet,
         stakingItems: [WalletBalanceBalanceModel.Item]
     ) async {
-        let listModel = await self.listModel
         let isSecure = self.appSettingsStore.state.isSecureMode
-        var listItemsConfigurations = listModel.listItemsConfigurations
+        var stakingConfigurations = [String: WalletBalanceListCell.Configuration]()
         var items = [WalletBalance.ListItem: WalletBalanceListCell.Configuration]()
 
         for item in stakingItems {
@@ -770,7 +973,7 @@ final class WalletBalanceViewModelImplementation:
                     self?.didSelectCollectStakingItem?(wallet, poolInfo, stakingItem.info)
                 }
             )
-            listItemsConfigurations[stakingItem.id] = cellConfiguration
+            stakingConfigurations[stakingItem.id] = cellConfiguration
 
             let item = WalletBalance.ListItem(
                 identifier: stakingItem.id
@@ -782,285 +985,29 @@ final class WalletBalanceViewModelImplementation:
             items[item] = cellConfiguration
         }
 
-        let updatedListModel = WalletBalanceListModel(
-            snapshot: listModel.snapshot,
-            listItemsConfigurations: listItemsConfigurations,
-            notificationItemsConfigurations: listModel.notificationItemsConfigurations
-        )
-
-        await MainActor.run { [items] in
-            self.listModel = updatedListModel
+        await MainActor.run { [items, stakingConfigurations] in
+            guard self.walletViewModel.wallet == wallet else { return }
+            let listModel = self.listModel
+            self.listModel = WalletBalanceListModel(
+                walletId: listModel.walletId,
+                snapshot: listModel.snapshot,
+                listItemsConfigurations: listModel.listItemsConfigurations.merging(stakingConfigurations) { $1 },
+                notificationItemsConfigurations: listModel.notificationItemsConfigurations,
+                moreAssetsPreviewAvatars: listModel.moreAssetsPreviewAvatars
+            )
             self.didUpdateItems?(items)
         }
-    }
-
-    func createHeaderModel(totalBalanceModelState: WalletTotalBalanceModel.State) -> BalanceHeaderView.Model {
-        let addressButtonText: String = {
-            if self.appSettings.addressCopyCount > 2 {
-                totalBalanceModelState.address.toShort()
-            } else {
-                (totalBalanceModelState.wallet.kind == .watchonly ? TKLocales.BalanceHeader.address : TKLocales.BalanceHeader.yourAddress) + totalBalanceModelState.address.toShort()
-            }
-        }()
-
-        let statusViewConfiguration: BalanceHeaderBalanceStatusView.Configuration = {
-            let action = { [weak self] in
-                guard let self else { return }
-                self.didTapCopy(
-                    address: totalBalanceModelState.address.toString(),
-                    toastConfiguration: totalBalanceModelState.wallet.copyToastConfiguration()
-                )
-                self.appSettings.addressCopyCount += 1
-                if self.appSettings.addressCopyCount <= 3 {
-                    didUpdateTotalBalanceState(totalBalanceModelState)
-                }
-            }
-
-            if let connectionStatusModel = self.createConnectionStatusModel(
-                backgroundUpdateState: totalBalanceModelState.backgroundUpdateConnectionState,
-                isLoading: totalBalanceModelState.isLoadingBalance
-            ) {
-                return BalanceHeaderBalanceStatusView.Configuration(
-                    state: .connection(connectionStatusModel),
-                    action: action
-                )
-            } else if let totalBalanceState = totalBalanceModelState.totalBalanceState, case let .previous(totalBalance) = totalBalanceState {
-                return BalanceHeaderBalanceStatusView.Configuration(
-                    state: .updated(TKLocales.ConnectionStatus.updatedAt(self.headerMapper.makeUpdatedDate(totalBalance.date))),
-                    action: action
-                )
-            } else {
-                return BalanceHeaderBalanceStatusView.Configuration(
-                    state: .address(addressButtonText, tags: totalBalanceModelState.wallet.balanceTagConfigurations()),
-                    action: action
-                )
-            }
-        }()
-
-        let headerModel = BalanceHeaderBalanceView.Model(
-            amountViewConfiguration: createAmountViewConfiguration(state: totalBalanceModelState),
-            statusViewConfiguration: statusViewConfiguration
-        )
-
-        return BalanceHeaderView.Model(
-            balanceModel: headerModel,
-            buttonsModel: self.createHeaderButtonsRedesignModel(wallet: totalBalanceModelState.wallet)
-        )
-    }
-
-    func createAmountViewConfiguration(state: WalletTotalBalanceModel.State) -> BalanceHeaderBalanceAmountView.Configuration {
-        let totalBalanceMapped = self.headerMapper.mapTotalBalance(totalBalance: state.totalBalanceState?.totalBalance)
-
-        let backupWarningState = BalanceBackupWarningCheck().check(
-            wallet: state.wallet,
-            tonAmount: state.totalBalanceState?.totalBalance?.balance.tonItems.first?.amount ?? 0
-        )
-        let balanceColor: UIColor
-        var backupButton: BalanceHeaderBalanceAmountView.Configuration.BackupButton?
-        switch backupWarningState {
-        case .error:
-            balanceColor = .Accent.red
-            backupButton = BalanceHeaderBalanceAmountView.Configuration.BackupButton(
-                color: .Accent.red,
-                action: { [weak self] in
-                    self?.didTapBackup?(state.wallet)
-                }
-            )
-        case .warning:
-            balanceColor = .Accent.orange
-            backupButton = BalanceHeaderBalanceAmountView.Configuration.BackupButton(
-                color: .Accent.orange,
-                action: { [weak self] in
-                    self?.didTapBackup?(state.wallet)
-                }
-            )
-        case .none:
-            balanceColor = .Text.primary
-            backupButton = nil
-        }
-
-        let amountButtonConfiguration: BalanceHeaderBalanceAmountButton.Configuration = {
-            let amountButtonState: BalanceHeaderBalanceAmountButton.State
-            if state.isSecure {
-                amountButtonState = .secure(color: balanceColor)
-            } else {
-                amountButtonState = .amount(
-                    BalanceHeaderBalanceAmountButton.State.Amount(
-                        balance: totalBalanceMapped,
-                        color: balanceColor
-                    )
-                )
-            }
-
-            return BalanceHeaderBalanceAmountButton.Configuration(
-                state: amountButtonState,
-                action: { [weak self] in
-                    self?.appSettingsStore.toggleIsSecureMode()
-                }
-            )
-        }()
-
-        let batteryButtonConfiguration = createBatteryButtonConfiguration(
-            wallet: state.wallet,
-            batteryBalance: state.totalBalanceState?.totalBalance?.batteryBalance
-        )
-
-        return BalanceHeaderBalanceAmountView.Configuration(
-            amountButtonConfiguration: amountButtonConfiguration,
-            batteryButtonConfiguration: batteryButtonConfiguration,
-            backupButton: backupButton
-        )
-    }
-
-    func createBatteryButtonConfiguration(
-        wallet: Wallet,
-        batteryBalance: BatteryBalance?
-    ) -> BalanceHeaderBalanceBatteryButton.Configuration? {
-        guard wallet.kind == .regular else { return nil }
-        let batteryDisabled = configuration.flag(\.batteryDisabled, network: wallet.network)
-
-        let state: BatteryView.State
-        switch (batteryBalance?.batteryState, batteryDisabled) {
-        case let (.fill(percents), _):
-            state = .fill(percents)
-        case let (.empty, disabled):
-            if disabled { return nil }
-            state = .emptyTinted
-        case let (.none, disabled):
-            if disabled { return nil }
-            state = .emptyTinted
-        }
-        return BalanceHeaderBalanceBatteryButton.Configuration(
-            batteryConfiguration: state,
-            action: { [weak self] in
-                self?.didTapBattery?(wallet)
-            }
-        )
-    }
-
-    func didUpdateTotalBalanceState(_ state: WalletTotalBalanceModel.State) {
-        syncQueue.async {
-            if state.isLoadingBalance {
-                if self.loadBalanceTrace == nil {
-                    self.loadBalanceTrace = Trace(name: "load_balance")
-                }
-            } else {
-                self.loadBalanceTrace?.stop()
-                self.loadBalanceTrace = nil
-            }
-
-            let model = self.createHeaderModel(totalBalanceModelState: state)
-            DispatchQueue.main.async {
-                self.didUpdateHeader?(model)
-            }
-        }
-    }
-
-    func createConnectionStatusModel(backgroundUpdateState: BackgroundUpdateConnectionState, isLoading: Bool) -> BalanceHeaderBalanceConnectionStatusView.Model? {
-        if DemoChainConfiguration.isEnabled {
-            if isLoading {
-                return BalanceHeaderBalanceConnectionStatusView.Model(
-                    title: TKLocales.ConnectionStatus.updating,
-                    titleColor: .Text.secondary,
-                    isLoading: true
-                )
-            }
-            if backgroundUpdateState == .noConnection {
-                return BalanceHeaderBalanceConnectionStatusView.Model(
-                    title: TKLocales.ConnectionStatus.noInternet,
-                    titleColor: .Accent.orange,
-                    isLoading: false
-                )
-            }
-            return nil
-        }
-
-        switch (backgroundUpdateState, isLoading) {
-        case (.connecting, _):
-            return BalanceHeaderBalanceConnectionStatusView.Model(
-                title: TKLocales.ConnectionStatus.updating,
-                titleColor: .Text.secondary,
-                isLoading: true
-            )
-        case (.connected, false):
-            return nil
-        case (.connected, true):
-            return BalanceHeaderBalanceConnectionStatusView.Model(
-                title: TKLocales.ConnectionStatus.updating,
-                titleColor: .Text.secondary,
-                isLoading: true
-            )
-        case (.disconnected, _):
-            return BalanceHeaderBalanceConnectionStatusView.Model(
-                title: TKLocales.ConnectionStatus.updating,
-                titleColor: .Text.secondary,
-                isLoading: true
-            )
-        case (.noConnection, _):
-            return BalanceHeaderBalanceConnectionStatusView.Model(
-                title: TKLocales.ConnectionStatus.noInternet,
-                titleColor: .Accent.orange,
-                isLoading: false
-            )
-        }
-    }
-
-    func createHeaderButtonsRedesignModel(wallet: Wallet) -> WalletBalanceHeaderButtonsRedesignView.Model {
-        let withdrawButton = WalletBalanceHeaderButtonsRedesignView.Model.Button(
-            title: TKLocales.WalletButtons.send,
-            icon: .TKUIKit.Icons.Size28.arrowUpOutline,
-            isEnabled: wallet.isSendEnable, // TODO: - enabled flag
-            action: { [weak self] in
-                guard let self else { return }
-                tooltipsService.didPerformTooltipTargetAction(id: .walletBalanceWithdraw)
-                didTapWithdraw?(wallet)
-            }
-        )
-        let depositButton = WalletBalanceHeaderButtonsRedesignView.Model.Button(
-            title: TKLocales.WalletButtons.deposit,
-            icon: .TKUIKit.Icons.Size28.arrowDownOutline,
-            isEnabled: wallet.isReceiveEnable, // TODO: - enabled flag
-            action: { [weak self] in self?.didTapDeposit?(wallet) }
-        )
-
-        let swapButton: WalletBalanceHeaderButtonsRedesignView.Model.Button? = {
-            guard !configuration.flag(\.isSwapDisable, network: wallet.network) else { return nil }
-            return WalletBalanceHeaderButtonsRedesignView.Model.Button(
-                title: TKLocales.WalletButtons.swap,
-                icon: .TKUIKit.Icons.Size28.swapHorizontalOutline,
-                isEnabled: wallet.isSwapEnable,
-                action: { [weak self] in self?.didTapSwap?(wallet) }
-            )
-        }()
-        let stakeButton: WalletBalanceHeaderButtonsRedesignView.Model.Button? = {
-            guard !configuration.flag(\.stakingDisabled, network: wallet.network) else { return nil }
-            return WalletBalanceHeaderButtonsRedesignView.Model.Button(
-                title: TKLocales.WalletButtons.stake,
-                icon: .TKUIKit.Icons.Size28.stakingOutline,
-                isEnabled: wallet.isStakeEnable,
-                action: { [weak self] in self?.didTapStake?(wallet) }
-            )
-        }()
-
-        return WalletBalanceHeaderButtonsRedesignView.Model(
-            withdrawButton: withdrawButton,
-            depositButton: depositButton,
-            swapButton: swapButton,
-            stakeButton: stakeButton,
-            withdrawTooltipEnabled: wallet.isSendEnable
-        )
-    }
-
-    func didTapCopy(address: String, toastConfiguration: ToastPresenter.Configuration) {
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        UIPasteboard.general.string = address
-
-        didCopy?(toastConfiguration)
     }
 }
 
 private extension String {
     static let setupSectionHeaderIdentifier = "SetupSectionHeaderIdentifier"
+}
+
+private enum AssetsListLayout {
+    static let collapsedVisibleCount = 6
+    static let moreButtonThreshold = collapsedVisibleCount + 1
+    static let moreAssetsItemIdentifier = "more-assets"
 }
 
 private extension Array where Element == WalletBalanceBalanceModel.Item {

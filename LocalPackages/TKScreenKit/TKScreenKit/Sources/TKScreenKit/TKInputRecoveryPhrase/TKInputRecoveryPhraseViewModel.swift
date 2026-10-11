@@ -4,6 +4,7 @@ import UIKit
 
 public protocol TKInputRecoveryPhraseModuleOutput: AnyObject {
     var didInputRecoveryPhrase: (([String], @escaping (() -> Void)) -> Void)? { get set }
+    var didFailPhraseValidation: (([String]) -> Void)? { get set }
 }
 
 protocol TKInputRecoveryPhraseViewModel: AnyObject {
@@ -43,6 +44,7 @@ final class TKInputRecoveryPhraseViewModelImplementation: TKInputRecoveryPhraseV
     // MARK: - TKInputRecoveryPhraseModuleOutput
 
     var didInputRecoveryPhrase: (([String], @escaping (() -> Void)) -> Void)?
+    var didFailPhraseValidation: (([String]) -> Void)?
 
     var showToast: ((ToastPresenter.Configuration) -> Void)?
 
@@ -71,6 +73,17 @@ final class TKInputRecoveryPhraseViewModelImplementation: TKInputRecoveryPhraseV
         case mode24
         case mode12
 
+        init?(exactWordsCount: Int) {
+            switch exactWordsCount {
+            case 24:
+                self = .mode24
+            case 12:
+                self = .mode12
+            default:
+                return nil
+            }
+        }
+
         var wordsCount: Int {
             switch self {
             case .mode24:
@@ -79,9 +92,18 @@ final class TKInputRecoveryPhraseViewModelImplementation: TKInputRecoveryPhraseV
                 return 12
             }
         }
+
+        var segmentIndex: Int {
+            switch self {
+            case .mode12:
+                return 0
+            case .mode24:
+                return 1
+            }
+        }
     }
 
-    private var mode: WordsMode = .mode24 {
+    private var mode: WordsMode = .mode12 {
         didSet {
             didUpdateWordsMode()
         }
@@ -109,7 +131,6 @@ final class TKInputRecoveryPhraseViewModelImplementation: TKInputRecoveryPhraseV
 
     // MARK: - Sync queue
 
-    private let dispatchQueue = DispatchQueue(label: "TKInputRecoveryPhraseViewModelImplementationQueue")
     private var wordValidationTasks = [Int: Task<Void, Never>]()
     private var formValidationTask: Task<Void, Never>?
     private var suggestsTasks = [Int: Task<Void, Never>]()
@@ -140,6 +161,7 @@ final class TKInputRecoveryPhraseViewModelImplementation: TKInputRecoveryPhraseV
 
         var continueButtonConfiguration = TKButton.Configuration.actionButtonConfiguration(category: .primary, size: .large)
         continueButtonConfiguration.content.title = .plainString(continueButtonTitle)
+        continueButtonConfiguration.isEnabled = false
         self.continueButtonConfiguration = continueButtonConfiguration
     }
 }
@@ -173,14 +195,14 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
 
     func setupSeedPhraseModeSegmentedControl() {
         let model = TKInputRecoveryPhraseView.SegmentedControlModel(
-            tabs: [set24WordsButtonTitle, set12WordsButtonTitle],
-            selectedIndex: 0,
+            tabs: [set12WordsButtonTitle, set24WordsButtonTitle],
+            selectedIndex: mode.segmentIndex,
             selectionClosure: { [weak self] index in
                 switch index {
                 case 0:
-                    self?.mode = .mode24
-                case 1:
                     self?.mode = .mode12
+                case 1:
+                    self?.mode = .mode24
                 default:
                     break
                 }
@@ -220,8 +242,13 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
         wordValidationTasks.removeAll()
         suggestsTasks.values.forEach { $0.cancel() }
         suggestsTasks.removeAll()
+        continueValidationTask?.cancel()
+        continueValidationTask = nil
+        continueButtonConfiguration.showsLoader = false
         phrase = Array(repeating: "", count: mode.wordsCount)
+        setupSeedPhraseModeSegmentedControl()
         setupInputFields()
+        updateContinueButtonAvailability()
     }
 
     func didUpdateText(_ text: String, index: Int) {
@@ -230,6 +257,7 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
         updateSuggests(index: index)
         let isHidden = phrase.map { !$0.isEmpty }.reduce(into: false) { $0 = $0 || $1 }
         didUpdatePasteButtonIsHidden?(isHidden)
+        updateContinueButtonAvailability()
     }
 
     func didBeginEditing(index: Int) {
@@ -259,12 +287,16 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
     }
 
     func shouldPaste(text: String, index: Int) -> Bool {
-        let wordsCount = mode.wordsCount
         guard index == 0 else { return false }
         let phrase = text
             .components(separatedBy: CharacterSet([" ", ",", "\n", "\u{00a0}"]))
             .filter { !$0.isEmpty }
 
+        if let pastedMode = WordsMode(exactWordsCount: phrase.count), pastedMode != mode {
+            mode = pastedMode
+        }
+
+        let wordsCount = mode.wordsCount
         guard phrase.count <= wordsCount else {
             let text = "Incorrect phrase: \(phrase.count) words phrase was inserted with \(wordsCount) words mode selected."
             ToastPresenter.showToast(
@@ -280,6 +312,7 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
             self.phrase[index] = word
         }
         didUpdatePasteButtonIsHidden?(true)
+        updateContinueButtonAvailability()
 
         for (index, word) in phrase.enumerated() {
             self.didUpdateText?(index, word)
@@ -294,6 +327,7 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
                 for (index, _) in phrase.enumerated() {
                     self.didUpdateInputValidationState?(index, validation[index])
                 }
+                self.updateContinueButtonAvailability()
                 if phrase.count == wordsCount {
                     self.didPastePhrase?()
                 } else {
@@ -326,6 +360,8 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
     }
 
     func didTapContinueButton() {
+        guard isPhraseReadyToContinue else { return }
+
         continueButtonConfiguration.showsLoader = true
 
         formValidationTask?.cancel()
@@ -347,11 +383,14 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
                     for (index, isValid) in wordsValidation.enumerated() {
                         self.didUpdateInputValidationState?(index, isValid)
                     }
+                    self.updateContinueButtonAvailability()
+                    self.didFailPhraseValidation?(phrase)
                 }
             case .multiaccount:
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     self.continueButtonConfiguration.showsLoader = false
+                    self.updateContinueButtonAvailability()
                     self.showToast?(ToastPresenter.Configuration(title: TKLocales.Errors.multiaccountError))
                 }
             case .valid:
@@ -359,10 +398,21 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
                     guard !Task.isCancelled else { return }
                     self.didInputRecoveryPhrase?(phrase) {
                         self.continueButtonConfiguration.showsLoader = false
+                        self.updateContinueButtonAvailability()
                     }
                 }
             }
         })
+    }
+
+    var isPhraseReadyToContinue: Bool {
+        phrase.allSatisfy { !$0.isEmpty && validator.validateWord($0) }
+    }
+
+    func updateContinueButtonAvailability() {
+        let isEnabled = isPhraseReadyToContinue
+        guard continueButtonConfiguration.isEnabled != isEnabled else { return }
+        continueButtonConfiguration.isEnabled = isEnabled
     }
 
     func updateSuggests(index: Int) {
@@ -390,6 +440,7 @@ private extension TKInputRecoveryPhraseViewModelImplementation {
     func setSuggest(suggest: String, index: Int) {
         phrase[index] = suggest
         didUpdateText?(index, suggest)
+        updateContinueButtonAvailability()
         if index < mode.wordsCount - 1 {
             didPaste?(index + 1)
         } else {

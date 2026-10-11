@@ -6,13 +6,11 @@ import UIKit
 final class WalletBalanceViewController: GenericViewViewController<WalletBalanceView>, ScrollViewController, WalletContainerBalanceViewController {
     var didScroll: ((CGFloat) -> Void)?
 
-    private var balanceItemsConfigurations = [String: WalletBalanceListCell.Configuration]()
-
     private let viewModel: WalletBalanceViewModel
     private let tooltipsService: TooltipsService
     private let homeBannersContainerView = WalletBalanceHomeBannersContainerView()
+    private let collectiblesContainerView = WalletBalanceCollectiblesContainerView()
     private let cryptoAssetsHeaderContainerView = WalletBalanceCryptoAssetsSectionHeaderContainerView()
-
     init(
         viewModel: WalletBalanceViewModel,
         tooltipsService: TooltipsService
@@ -36,8 +34,19 @@ final class WalletBalanceViewController: GenericViewViewController<WalletBalance
 
         setup()
         setupBindings()
-        viewModel.viewDidLoad()
         configureHomeBannersIfNeeded()
+        configureCollectiblesIfNeeded()
+        viewModel.viewDidLoad()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        viewModel.viewWillAppear()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        viewModel.viewDidDisappear()
     }
 
     func scrollToTop() {
@@ -61,15 +70,8 @@ final class WalletBalanceViewController: GenericViewViewController<WalletBalance
         viewModel.didUpdateSnapshot = { [weak self] snapshot, isAnimated in
             guard let self else { return }
             customView.refreshControl.endRefreshing()
-            if isAnimated {
-                dataSource.apply(snapshot, animatingDifferences: true)
-            } else {
-                if #available(iOS 15.0, *) {
-                    dataSource.applySnapshotUsingReloadData(snapshot, completion: nil)
-                } else {
-                    dataSource.apply(snapshot, animatingDifferences: false)
-                }
-            }
+            // Reloading data recreates hosted SwiftUI sections and makes the banner deck blink.
+            dataSource.apply(snapshot, animatingDifferences: isAnimated)
         }
 
         viewModel.didUpdateHeader = { [weak self] model in
@@ -85,7 +87,7 @@ final class WalletBalanceViewController: GenericViewViewController<WalletBalance
                 guard let indexPath = self.dataSource.indexPath(for: .listItem(item.key)),
                       let cell = self.customView.collectionView.cellForItem(at: indexPath) as? WalletBalanceListCell
                 else {
-                    return
+                    continue
                 }
                 cell.configuration = item.value
             }
@@ -93,14 +95,18 @@ final class WalletBalanceViewController: GenericViewViewController<WalletBalance
         viewModel.didCopy = { configuration in
             ToastPresenter.showToast(configuration: configuration)
         }
-        viewModel.homeBannersViewModel.onSectionHeightChanged = { [weak self] height in
-            guard height > 0 else { return }
-            self?.invalidateHomeBannersLayout()
+        viewModel.didChangeHostedViewModels = { [weak self] in
+            guard let self else { return }
+            configureHomeBannersIfNeeded()
+            configureCollectiblesIfNeeded()
         }
     }
 
     private lazy var dataSource: WalletBalance.DataSource = {
         let balanceListCellRegistration = WalletBalanceListCellRegistration.registration(collectionView: customView.collectionView)
+        let moreAssetsListCellRegistration = WalletBalanceMoreAssetsListCellRegistration.registration(
+            collectionView: customView.collectionView
+        )
         let notifiationCellRegistration = NotificationBannerCellRegistration.registration
 
         let dataSource = WalletBalance.DataSource(
@@ -136,6 +142,13 @@ final class WalletBalanceViewController: GenericViewViewController<WalletBalance
                     for: indexPath,
                     item: configuration
                 )
+            case .collectibles:
+                let cell = collectionView.dequeueReusableCell(
+                    withReuseIdentifier: TKContainerCollectionViewCell.reuseIdentifier,
+                    for: indexPath
+                )
+                (cell as? TKContainerCollectionViewCell)?.setContentView(self.collectiblesContainerView)
+                return cell
             case .banners:
                 let cell = collectionView.dequeueReusableCell(
                     withReuseIdentifier: TKContainerCollectionViewCell.reuseIdentifier,
@@ -144,9 +157,9 @@ final class WalletBalanceViewController: GenericViewViewController<WalletBalance
                 (cell as? TKContainerCollectionViewCell)?.setContentView(self.homeBannersContainerView)
                 return cell
             case .cryptoAssetsHeader:
-                let snapshot = self.dataSource.snapshot()
-                let section = snapshot.sectionIdentifiers[indexPath.section]
-                guard case let .cryptoAssetsHeader(canManage) = section else {
+                guard let section = self.dataSource.sectionIdentifier(for: indexPath.section),
+                      case let .cryptoAssetsHeader(canManage) = section
+                else {
                     return nil
                 }
                 let cell = collectionView.dequeueReusableCell(
@@ -163,6 +176,14 @@ final class WalletBalanceViewController: GenericViewViewController<WalletBalance
                     }
                 )
                 (cell as? TKContainerCollectionViewCell)?.setContentView(self.cryptoAssetsHeaderContainerView)
+                return cell
+            case .moreAssets:
+                let cell = collectionView.dequeueConfiguredReusableCell(
+                    using: moreAssetsListCellRegistration,
+                    for: indexPath,
+                    item: ()
+                )
+                cell.configure(previewAvatars: self.viewModel.moreAssetsPreviewAvatars)
                 return cell
             }
         }
@@ -181,8 +202,9 @@ final class WalletBalanceViewController: GenericViewViewController<WalletBalance
 
             switch elementKind {
             case TKListCollectionViewButtonHeaderView.elementKind:
-                guard let snapshot = self?.dataSource.snapshot() else { return nil }
-                let snapshotSection = snapshot.sectionIdentifiers[indexPath.section]
+                guard let snapshotSection = self?.dataSource.sectionIdentifier(for: indexPath.section) else {
+                    return nil
+                }
                 switch snapshotSection {
                 case let .setup(setupSection):
                     let view = collectionView.dequeueConfiguredReusableSupplementary(
@@ -213,14 +235,22 @@ private extension WalletBalanceViewController {
         )
     }
 
+    /// A zero absolute dimension is logged as invalid by the layout, which says it will assert.
+    static func sectionHeight(_ height: CGFloat) -> CGFloat {
+        max(height, Layout.emptySectionHeight)
+    }
+
     private var layout: UICollectionViewCompositionalLayout {
         let configuration = UICollectionViewCompositionalLayoutConfiguration()
         configuration.scrollDirection = .vertical
 
         return UICollectionViewCompositionalLayout(
             sectionProvider: { [weak dataSource, weak viewModel] sectionIndex, _ in
-                guard let dataSource else { return nil }
-                let snapshotSection = dataSource.snapshot().sectionIdentifiers[sectionIndex]
+                guard let dataSource,
+                      let snapshotSection = dataSource.sectionIdentifier(for: sectionIndex)
+                else {
+                    return nil
+                }
 
                 switch snapshotSection {
                 case .balanceHeader:
@@ -294,7 +324,10 @@ private extension WalletBalanceViewController {
                     let itemLayoutSize = NSCollectionLayoutSize(
                         widthDimension: .fractionalWidth(1.0),
                         heightDimension: .absolute(
-                            viewModel?.homeBannersViewModel.sectionHeight ?? WalletBalanceHomeBannersLayout.expandedHeight
+                            Self.sectionHeight(
+                                viewModel?.homeBannersViewModel.sectionHeight
+                                    ?? WalletBalanceHomeBannersLayout.expandedHeight
+                            )
                         )
                     )
                     let item = NSCollectionLayoutItem(layoutSize: itemLayoutSize)
@@ -310,6 +343,26 @@ private extension WalletBalanceViewController {
                         trailing: 0
                     )
                     return layoutSection
+                case .collectibles:
+                    let itemLayoutSize = NSCollectionLayoutSize(
+                        widthDimension: .fractionalWidth(1.0),
+                        heightDimension: .absolute(
+                            Self.sectionHeight(viewModel?.collectiblesViewModel.sectionContentHeight ?? 0)
+                        )
+                    )
+                    let item = NSCollectionLayoutItem(layoutSize: itemLayoutSize)
+                    let group = NSCollectionLayoutGroup.horizontal(
+                        layoutSize: itemLayoutSize,
+                        subitems: [item]
+                    )
+                    let layoutSection = NSCollectionLayoutSection(group: group)
+                    layoutSection.contentInsets = NSDirectionalEdgeInsets(
+                        top: 0,
+                        leading: 0,
+                        bottom: viewModel?.collectiblesViewModel.isSectionVisible == true ? 16 : 0,
+                        trailing: 0
+                    )
+                    return layoutSection
                 }
             },
             configuration: configuration
@@ -317,15 +370,57 @@ private extension WalletBalanceViewController {
     }
 
     func configureHomeBannersIfNeeded() {
-        homeBannersContainerView.configure(viewModel: viewModel.homeBannersViewModel)
+        let homeBannersViewModel = viewModel.homeBannersViewModel
+        homeBannersViewModel.onSectionHeightChanged = { [weak self, weak homeBannersViewModel] _ in
+            guard let self, let homeBannersViewModel,
+                  homeBannersViewModel === viewModel.homeBannersViewModel else { return }
+            invalidateHomeBannersLayout()
+        }
+        homeBannersContainerView.configure(viewModel: homeBannersViewModel)
+        invalidateHomeBannersLayout(animated: false)
     }
 
-    func invalidateHomeBannersLayout() {
+    func configureCollectiblesIfNeeded() {
+        let collectiblesViewModel = viewModel.collectiblesViewModel
+        collectiblesViewModel.onContentHeightChanged = { [weak self, weak collectiblesViewModel] in
+            guard let self, let collectiblesViewModel,
+                  collectiblesViewModel === viewModel.collectiblesViewModel else { return }
+            invalidateCollectiblesLayout()
+        }
+        collectiblesContainerView.configure(viewModel: collectiblesViewModel)
+        invalidateCollectiblesLayout(animated: false)
+    }
+
+    func invalidateHomeBannersLayout(animated: Bool = true) {
         let snapshot = dataSource.snapshot()
         guard snapshot.itemIdentifiers.contains(.banners) else { return }
 
+        guard animated else {
+            customView.collectionView.collectionViewLayout.invalidateLayout()
+            return
+        }
+
         UIView.animate(
             withDuration: WalletBalanceHomeBannersLayout.animationDuration,
+            delay: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState]
+        ) {
+            self.customView.collectionView.collectionViewLayout.invalidateLayout()
+            self.customView.collectionView.layoutIfNeeded()
+        }
+    }
+
+    func invalidateCollectiblesLayout(animated: Bool = true) {
+        let snapshot = dataSource.snapshot()
+        guard snapshot.itemIdentifiers.contains(.collectibles) else { return }
+
+        guard animated else {
+            customView.collectionView.collectionViewLayout.invalidateLayout()
+            return
+        }
+
+        UIView.animate(
+            withDuration: WalletBalanceCollectiblesLayout.animationDuration,
             delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState]
         ) {
@@ -337,11 +432,12 @@ private extension WalletBalanceViewController {
 
 extension WalletBalanceViewController: UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        let snapshot = dataSource.snapshot()
-        let item = snapshot.itemIdentifiers(inSection: snapshot.sectionIdentifiers[indexPath.section])[indexPath.item]
+        guard let item = dataSource.itemIdentifier(for: indexPath) else { return }
         switch item {
         case let .listItem(listItem):
             listItem.onSelection?()
+        case .moreAssets:
+            viewModel.expandMoreAssets()
         default:
             return
         }
@@ -352,7 +448,12 @@ extension WalletBalanceViewController: UICollectionViewDelegate {
     }
 }
 
+private extension WalletBalanceViewController {
+    enum Layout {
+        static let emptySectionHeight: CGFloat = 1
+    }
+}
+
 private extension String {
     static let balanceHeaderElementKind = "BalanceHeaderElementKind"
-    static let setupSectionHeaderElementKind = "SetupSectionHeaderElementKind"
 }

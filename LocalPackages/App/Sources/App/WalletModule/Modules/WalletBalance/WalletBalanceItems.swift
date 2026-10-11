@@ -8,6 +8,7 @@ enum WalletBalance {
         case banners
         case cryptoAssetsHeader(canManage: Bool)
         case balance(BalanceItemsSection)
+        case collectibles
         case setup(SetupSection)
         case notifications(NotificationSection)
     }
@@ -17,6 +18,8 @@ enum WalletBalance {
         case banners
         case cryptoAssetsHeader
         case listItem(ListItem)
+        case moreAssets
+        case collectibles
         case notificationItem(NotificationItem)
     }
 
@@ -26,13 +29,21 @@ enum WalletBalance {
 
     struct SetupSection: Hashable {
         let items: [ListItem]
+        /// Forces a header refresh when finishability changes.
+        let isFinishEnabled: Bool
+        /// Forces a header refresh after a wallet switch.
+        let walletId: String
         let headerConfiguration: TKListCollectionViewButtonHeaderView.Configuration
 
         init(
             items: [ListItem],
+            isFinishEnabled: Bool,
+            walletId: String,
             headerConfiguration: TKListCollectionViewButtonHeaderView.Configuration
         ) {
             self.items = items
+            self.isFinishEnabled = isFinishEnabled
+            self.walletId = walletId
             self.headerConfiguration = headerConfiguration
         }
     }

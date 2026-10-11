@@ -27,9 +27,9 @@ struct TronEventMapper {
         let icon: UIImage
         switch eventType {
         case .send:
-            icon = .Resources.Icons.Size28.trayArrowUp
+            icon = .TKUIKit.Icons.Size28.trayArrowUp
         case .receive:
-            icon = .Resources.Icons.Size28.trayArrowDown
+            icon = .TKUIKit.Icons.Size28.trayArrowDown
         }
         let title: String = {
             guard !event.isPending else { return TKLocales.ActionTypes.pending }
@@ -84,8 +84,8 @@ struct TronEventMapper {
             }
             let amount = amountFormatter.format(
                 amount: event.amount,
-                fractionDigits: TronSwift.USDT.fractionDigits,
-                accessory: .tokenSymbol(TronSwift.USDT.symbol),
+                fractionDigits: event.token.fractionDigits,
+                accessory: .tokenSymbol(event.token.symbol),
                 isNegative: amountType == .outcome
             )
 
@@ -96,6 +96,13 @@ struct TronEventMapper {
                 lineBreakMode: .byTruncatingTail
             )
         }()
+
+        let tags: [TKTagView.Configuration] = switch event.token {
+        case .usdt:
+            [.tag(text: TronSwift.USDT.tag)]
+        case .trx:
+            []
+        }
 
         let contentConfiguration = TKListItemContentView.Configuration(
             iconViewConfiguration: TKListItemIconView.Configuration(
@@ -117,7 +124,7 @@ struct TronEventMapper {
                 titleViewConfiguration: TKListItemTitleView.Configuration(
                     title: title,
                     caption: nil,
-                    tags: [.tag(text: TronSwift.USDT.tag)],
+                    tags: tags,
                     icon: nil
                 ),
                 captionViewsConfigurations: [

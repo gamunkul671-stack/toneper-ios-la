@@ -1,45 +1,63 @@
 import Foundation
 
-public final class TradingAssembly {
+final class TradingAssembly {
     private let tradingAPIAssembly: TradingAPIAssembly
     private let appInfoProvider: AppInfoProvider
     private let repositoriesAssembly: RepositoriesAssembly
+    private let coreAssembly: CoreAssembly
 
     init(
         tradingAPIAssembly: TradingAPIAssembly,
         appInfoProvider: AppInfoProvider,
-        repositoriesAssembly: RepositoriesAssembly
+        repositoriesAssembly: RepositoriesAssembly,
+        coreAssembly: CoreAssembly
     ) {
         self.tradingAPIAssembly = tradingAPIAssembly
         self.appInfoProvider = appInfoProvider
         self.repositoriesAssembly = repositoriesAssembly
+        self.coreAssembly = coreAssembly
     }
 
     private(set) lazy var shelvesService: TradingShelvesService = TradingShelvesServiceImplementation(
         api: tradingAPIAssembly.api,
-        repository: tradingShelvesRepository,
+        cache: shelvesCache,
+        marketItemsCache: marketItemsCache,
         requestContextProvider: requestContextProvider
     )
 
     private(set) lazy var assetsListService: TradingAssetsListService = TradingAssetsListServiceImplementation(
         api: tradingAPIAssembly.api,
-        repository: assetsListRepository,
+        cache: assetsListCache,
         requestContextProvider: requestContextProvider
     )
 
     private(set) lazy var assetDetailsService: TradingAssetDetailsService = TradingAssetDetailsServiceImplementation(
         api: tradingAPIAssembly.api,
-        repository: assetDetailsRepository,
+        cache: assetDetailsCache,
         requestContextProvider: requestContextProvider
     )
 
-    private lazy var tradingShelvesRepository: TradingShelvesRepository = TradingShelvesRepositoryImplementation()
+    private(set) lazy var favoriteAssetsService: TradingFavoriteAssetsService = TradingFavoriteAssetsServiceImplementation(
+        fileSystemVault: coreAssembly.fileSystemVault(),
+        api: tradingAPIAssembly.api,
+        requestContextProvider: requestContextProvider,
+        marketItemsCache: marketItemsCache
+    )
 
-    private lazy var assetsListRepository: TradingAssetsListRepository = TradingAssetsListRepositoryImplementation()
+    var api: TradingAPI {
+        tradingAPIAssembly.api
+    }
 
-    private lazy var assetDetailsRepository: TradingAssetDetailsRepository = TradingAssetDetailsRepositoryImplementation()
+    private lazy var shelvesCache = InMemoryKeyedCache<TradingShelvesMode, TradingShelvesSnapshot>()
 
-    private lazy var requestContextProvider: TradingRequestContextProvider =
+    private lazy var assetsListCache =
+        InMemoryKeyedCache<TradingAssetsListServiceImplementation.QueryDescriptor, TradingAssetListSnapshot>()
+
+    private lazy var assetDetailsCache = InMemoryKeyedCache<String, TradingAssetDetails>()
+
+    private lazy var marketItemsCache = InMemoryKeyedCache<String, TradingMarketItem>()
+
+    private(set) lazy var requestContextProvider: TradingRequestContextProvider =
         TradingRequestContextProviderImplementation(
             appInfoProvider: appInfoProvider,
             keeperInfoRepository: repositoriesAssembly.keeperInfoRepository()

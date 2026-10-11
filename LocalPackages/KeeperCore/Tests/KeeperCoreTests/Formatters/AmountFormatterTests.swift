@@ -3,6 +3,51 @@ import BigInt
 import XCTest
 
 final class AmountFormatterTests: XCTestCase {
+    func testNaNDisplaysUnavailableAmount() {
+        let formatter = makeFormatter(signPolicy: .always)
+        let styles: [AmountDisplayStyle] = [.regular, .compact, .exactValue, .fiatBalance, .percent]
+
+        for style in styles {
+            XCTAssertEqual(formatter.format(decimal: .nan, accessory: .fiat(Currency.USD), style: style), "—")
+        }
+        XCTAssertEqual(formatter.string(for: NSDecimalNumber.notANumber), "—")
+
+        let header = formatter.formatBalanceHeaderAmount(decimal: .nan, accessory: .fiat(Currency.USD))
+        XCTAssertEqual(header.fullText, "—")
+        XCTAssertEqual(header.numberParts, [.init(text: "—", role: .primary)])
+        XCTAssertNil(header.leadingAccessory)
+        XCTAssertNil(header.trailingAccessory)
+    }
+
+    func testExactDecimalFormattingPreservesAllDigits() {
+        let formatter = makeFormatter(groupDigits: false)
+        let values = [
+            "12345678901234567890.123456789012345678",
+            "0." + String(repeating: "0", count: 80) + "1",
+        ]
+
+        for value in values {
+            XCTAssertEqual(formatter.format(decimal: decimal(value), style: .exactValue), value)
+        }
+    }
+
+    func testCompactDecimalFormattingDoesNotRoundAcrossMagnitudeBoundary() {
+        let formatter = makeFormatter()
+
+        XCTAssertEqual(formatter.format(decimal: decimal("999999.999999999999999999")), "999 999.99")
+        XCTAssertEqual(
+            formatter.format(decimal: decimal("0." + String(repeating: "0", count: 80) + "1")),
+            "< 0.00000001"
+        )
+    }
+
+    func testExactBaseUnitFormattingPreservesUntrimmedFraction() {
+        let formatter = AmountFormatter(configuration: .init(trimTrailingZeros: false))
+
+        XCTAssertEqual(formatter.format(amount: BigUInt(1_230_000), fractionDigits: 6, style: .exactValue), "1.230000")
+        XCTAssertEqual(formatter.format(amount: BigUInt(0), fractionDigits: 6, style: .exactValue), "0.000000")
+    }
+
     func testRegularTokenFormatting() {
         let formatter = makeFormatter(style: .regular, space: " ")
 
@@ -77,14 +122,59 @@ final class AmountFormatterTests: XCTestCase {
         XCTAssertEqual(formatter.format(decimal: decimal("999.999999999"), style: .compact), "999.99")
     }
 
-    func testCompactFormattingUsesRegularRulesForValuesLowerThanOne() {
+    /// `.compact` collapses large amounts onto M/B/T (product spec); the balance header keeps its
+    /// own K/M/B/T/Q tiers.
+    func testCompactFormattingShortensLargeValues() {
+        let formatter = makeFormatter(space: " ")
+
+        XCTAssertEqual(formatter.format(decimal: decimal("5123456"), style: .compact), "5.12M")
+        XCTAssertEqual(formatter.format(decimal: decimal("45123456789"), style: .compact), "45.12B")
+        XCTAssertEqual(formatter.format(decimal: decimal("5123456789012"), style: .compact), "5.12T")
+        XCTAssertEqual(formatter.format(decimal: decimal("999999"), style: .compact), "999 999")
+        XCTAssertEqual(formatter.format(decimal: decimal("999999999.999"), style: .compact), "999.99M")
+    }
+
+    func testCompactFormattingUsesThreeSignificantFractionDigitsForValuesLowerThanOne() {
         let formatter = makeFormatter(space: " ")
 
         XCTAssertEqual(formatter.format(decimal: decimal("0.000004027645372645327"), style: .compact), "0.00000402")
         XCTAssertEqual(formatter.format(decimal: decimal("0.0200002"), style: .compact), "0.02")
+        XCTAssertEqual(formatter.format(decimal: decimal("0.00000001"), style: .compact), "0.00000001")
+    }
+
+    func testCompactFormattingCapsValuesLowerThanOneAtEightFractionDigits() {
+        let formatter = makeFormatter(space: " ")
+
+        XCTAssertEqual(formatter.format(decimal: decimal("0.000000012345"), style: .compact), "0.00000001")
+        XCTAssertEqual(formatter.format(decimal: decimal("0.000000001"), style: .compact), "< 0.00000001")
         XCTAssertEqual(
             formatter.format(decimal: decimal("0.00000000000000000000000000101"), style: .compact),
-            "0.00000000000000000000000000101"
+            "< 0.00000001"
+        )
+    }
+
+    func testCompactFormattingShowsLessThanMinimumForEighteenDecimalsDust() {
+        let formatter = makeFormatter(space: " ")
+        let signedFormatter = makeFormatter(signPolicy: .always, space: " ")
+
+        XCTAssertEqual(
+            formatter.format(
+                amount: BigUInt(stringLiteral: "1"),
+                fractionDigits: 18,
+                accessory: .tokenSymbol("ETH"),
+                style: .compact
+            ),
+            "< 0.00000001 ETH"
+        )
+        XCTAssertEqual(
+            signedFormatter.format(
+                amount: BigUInt(stringLiteral: "1"),
+                fractionDigits: 18,
+                accessory: .tokenSymbol("ETH"),
+                isNegative: true,
+                style: .compact
+            ),
+            "\u{2212} < 0.00000001 ETH"
         )
     }
 
@@ -216,6 +306,135 @@ final class AmountFormatterTests: XCTestCase {
         XCTAssertEqual(
             formatter.format(decimal: decimal("0.000000001"), accessory: .fiat(Currency.USD), style: .regular),
             "$\u{2009}0.000000001"
+        )
+    }
+
+    /// The balance header still builds its text from the local fiat-balance rules while every other
+    /// `.fiatBalance` render goes through ChainKit, so the two paths have to agree digit for digit.
+    func testBalanceHeaderFullTextMatchesFiatBalanceFormatting() {
+        let formatter = makeFormatter(space: " ")
+        let cases: [(String, AmountAccessoryType)] = [
+            ("0", .fiat(Currency.USD)),
+            ("0.001", .fiat(Currency.USD)),
+            ("0.01", .fiat(Currency.USD)),
+            ("2069.879", .fiat(Currency.USD)),
+            ("7362.45", .fiat(Currency.RUB)),
+            ("19999999.99", .fiat(Currency.RUB)),
+            ("999999999.999", .fiat(Currency.USD)),
+            ("-12.345", .fiat(Currency.USD)),
+            ("0", .tokenSymbol("TON")),
+            ("0.000000001", .tokenSymbol("TON")),
+            ("1.123456789", .tokenSymbol("TON")),
+            ("-0.5", .tokenSymbol("TON")),
+        ]
+
+        for (value, accessory) in cases {
+            XCTAssertEqual(
+                formatter.formatBalanceHeaderAmount(decimal: decimal(value), accessory: accessory).fullText,
+                formatter.format(decimal: decimal(value), accessory: accessory, style: .fiatBalance),
+                "Balance header and .fiatBalance disagree on \(value)"
+            )
+        }
+    }
+
+    func testBalanceHeaderAmountSplitsFractionAndAccessory() {
+        let formatter = makeFormatter(space: " ")
+
+        let rub = formatter.formatBalanceHeaderAmount(
+            decimal: decimal("7362.45"),
+            accessory: .fiat(Currency.RUB)
+        )
+        XCTAssertNil(rub.leadingAccessory)
+        XCTAssertEqual(rub.trailingAccessory, "₽")
+        XCTAssertEqual(
+            rub.numberParts,
+            [
+                BalanceHeaderAmountFormat.NumberPart(text: "7 362", role: .primary),
+                BalanceHeaderAmountFormat.NumberPart(text: ".45", role: .fraction),
+            ]
+        )
+        XCTAssertEqual(rub.fullText, "7 362.45\u{2009}₽")
+        XCTAssertNil(rub.tooltipText)
+        XCTAssertEqual(rub.textSize, .regular)
+
+        let usd = formatter.formatBalanceHeaderAmount(
+            decimal: decimal("7362.45"),
+            accessory: .fiat(Currency.USD)
+        )
+        XCTAssertEqual(usd.leadingAccessory, "$")
+        XCTAssertNil(usd.trailingAccessory)
+        XCTAssertEqual(
+            usd.numberParts,
+            [
+                BalanceHeaderAmountFormat.NumberPart(text: "7 362", role: .primary),
+                BalanceHeaderAmountFormat.NumberPart(text: ".45", role: .fraction),
+            ]
+        )
+        XCTAssertEqual(usd.fullText, "$\u{2009}7 362.45")
+    }
+
+    func testBalanceHeaderAmountUsesReducedTextSizeForMillionsBeforeCompactThreshold() {
+        let formatter = makeFormatter(space: " ")
+
+        let amount = formatter.formatBalanceHeaderAmount(
+            decimal: decimal("8456362.45"),
+            accessory: .fiat(Currency.RUB)
+        )
+
+        XCTAssertEqual(amount.textSize, .reduced)
+        XCTAssertNil(amount.tooltipText)
+        XCTAssertEqual(
+            amount.numberParts,
+            [
+                BalanceHeaderAmountFormat.NumberPart(text: "8 456 362", role: .primary),
+                BalanceHeaderAmountFormat.NumberPart(text: ".45", role: .fraction),
+            ]
+        )
+    }
+
+    func testBalanceHeaderAmountUsesCompactDisplayWithFullTooltipForTenMillionsAndMore() {
+        let formatter = makeFormatter(space: " ")
+
+        let millions = formatter.formatBalanceHeaderAmount(
+            decimal: decimal("26666666.45"),
+            accessory: .fiat(Currency.RUB)
+        )
+        XCTAssertNil(millions.leadingAccessory)
+        XCTAssertEqual(millions.trailingAccessory, "₽")
+        XCTAssertEqual(
+            millions.numberParts,
+            [
+                BalanceHeaderAmountFormat.NumberPart(text: "26.6M", role: .primary),
+            ]
+        )
+        XCTAssertEqual(millions.fullText, "26 666 666.45\u{2009}₽")
+        XCTAssertEqual(millions.tooltipText, "26 666 666.45\u{2009}₽")
+        XCTAssertEqual(millions.textSize, .regular)
+
+        let billions = formatter.formatBalanceHeaderAmount(
+            decimal: decimal("1250000000"),
+            accessory: .fiat(Currency.RUB)
+        )
+        XCTAssertEqual(
+            billions.numberParts,
+            [
+                BalanceHeaderAmountFormat.NumberPart(text: "1.2B", role: .primary),
+            ]
+        )
+        XCTAssertEqual(billions.fullText, "1 250 000 000.00\u{2009}₽")
+        XCTAssertEqual(billions.tooltipText, "1 250 000 000.00\u{2009}₽")
+    }
+
+    func testBalanceHeaderAmountCompactDisplayRoundsDown() {
+        let formatter = makeFormatter(space: " ")
+
+        XCTAssertEqual(
+            formatter
+                .formatBalanceHeaderAmount(decimal: decimal("19999999.99"), accessory: .fiat(Currency.RUB))
+                .numberParts,
+            [
+                BalanceHeaderAmountFormat.NumberPart(text: "19.9M", role: .primary),
+            ]
         )
     }
 
@@ -456,9 +675,110 @@ final class AmountFormatterTests: XCTestCase {
         )
     }
 
+    func testFormatDistinctlyKeepsCompactStyleWhenAmountsAlreadyDiffer() {
+        let formatter = makeFormatter(style: .compact, space: " ")
+
+        let (required, available) = formatter.formatDistinctly(
+            BigUInt(stringLiteral: "1900000000"),
+            BigUInt(stringLiteral: "1800000000"),
+            fractionDigits: 9,
+            accessory: .tokenSymbol("TON")
+        )
+
+        XCTAssertEqual(required, "1.9 TON")
+        XCTAssertEqual(available, "1.8 TON")
+    }
+
+    func testFormatDistinctlyFallsBackToExactValueWhenCompactStyleCollidesDifferentAmounts() {
+        let formatter = makeFormatter(style: .compact, space: " ")
+
+        let (required, available) = formatter.formatDistinctly(
+            BigUInt(stringLiteral: "1800000002"),
+            BigUInt(stringLiteral: "1800000001"),
+            fractionDigits: 9,
+            accessory: .tokenSymbol("TON")
+        )
+
+        XCTAssertEqual(required, "1.800000002 TON")
+        XCTAssertEqual(available, "1.800000001 TON")
+    }
+
+    func testFormatDistinctlySeparatesAmountsBelowCompactMinimum() {
+        let formatter = makeFormatter(style: .compact, space: " ")
+
+        let (required, available) = formatter.formatDistinctly(
+            BigUInt(2),
+            BigUInt(1),
+            fractionDigits: 9,
+            accessory: .tokenSymbol("TON")
+        )
+
+        XCTAssertEqual(required, "0.000000002 TON")
+        XCTAssertEqual(available, "0.000000001 TON")
+    }
+
+    func testFormatDistinctlyKeepsEqualAmountsRenderedEqually() {
+        let formatter = makeFormatter(style: .compact, space: " ")
+
+        let (required, available) = formatter.formatDistinctly(
+            BigUInt(stringLiteral: "1800000001"),
+            BigUInt(stringLiteral: "1800000001"),
+            fractionDigits: 9,
+            accessory: .tokenSymbol("TON")
+        )
+
+        XCTAssertEqual(required, "1.8 TON")
+        XCTAssertEqual(available, "1.8 TON")
+    }
+
+    /// `.compact` is rendered by ChainKit, so the locale decimal separator and the app's
+    /// space grouping have to survive the round trip.
+    func testCompactFormattingUsesLocaleDecimalSeparatorAndSpaceGrouping() {
+        let formatter = makeFormatter(localeIdentifier: "ru_RU", space: " ")
+
+        XCTAssertEqual(formatter.format(decimal: decimal("1.23456789"), style: .compact), "1,23")
+        XCTAssertEqual(
+            formatter.format(
+                amount: BigUInt(stringLiteral: "1500000000000"),
+                fractionDigits: 9,
+                accessory: .tokenSymbol("TON"),
+                style: .compact
+            ),
+            "1 500 TON"
+        )
+    }
+
+    /// A locale that prints its own numerals must not leak them into the digit string: ChainKit's
+    /// parser and the local digit rules both read ASCII only.
+    func testFormattingWithNonLatinNumeralLocaleKeepsDigitsParsable() {
+        let formatter = makeFormatter(localeIdentifier: "fa_IR", groupDigits: false)
+        let arabicDecimalSeparator = "\u{066B}"
+
+        XCTAssertEqual(
+            formatter.format(decimal: decimal("1234.5678"), style: .exactValue),
+            "1234" + arabicDecimalSeparator + "5678"
+        )
+        XCTAssertEqual(
+            formatter.format(decimal: decimal("1234.5678"), style: .compact),
+            "1234" + arabicDecimalSeparator + "56"
+        )
+        XCTAssertEqual(
+            formatter.format(decimal: decimal("1234.5678"), style: .regular),
+            "1234" + arabicDecimalSeparator + "5678"
+        )
+    }
+
+    func testCompactFormattingRespectsDisabledGrouping() {
+        let formatter = makeFormatter(groupDigits: false, space: " ")
+
+        XCTAssertEqual(formatter.format(decimal: decimal("1500"), style: .compact), "1500")
+        XCTAssertEqual(formatter.format(decimal: decimal("0.000000001"), style: .compact), "< 0.00000001")
+    }
+
     private func makeFormatter(
         localeIdentifier: String = "en_US_POSIX",
         style: AmountDisplayStyle? = nil,
+        groupDigits: Bool = true,
         signPolicy: AmountSignPolicy = .none,
         space: String = "\u{2009}"
     ) -> AmountFormatter {
@@ -467,6 +787,7 @@ final class AmountFormatterTests: XCTestCase {
         if let style {
             configuration.style = style
         }
+        configuration.groupDigits = groupDigits
         configuration.signPolicy = signPolicy
         configuration.space = space
         return AmountFormatter(configuration: configuration)

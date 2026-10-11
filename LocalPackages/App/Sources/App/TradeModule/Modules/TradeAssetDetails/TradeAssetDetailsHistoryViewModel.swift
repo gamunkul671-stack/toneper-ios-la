@@ -3,6 +3,7 @@ import Foundation
 import KeeperCore
 import SwiftUI
 import TKLocalize
+import TKLogging
 import TKUIKit
 import TonSwift
 import TronSwift
@@ -12,6 +13,7 @@ enum TradeAssetHistoryContext {
     case ton(wallet: Wallet)
     case jetton(wallet: Wallet, jettonMasterAddress: TonSwift.Address)
     case tronUSDT(wallet: Wallet)
+    case tronTRX(wallet: Wallet)
 }
 
 enum TradeAssetHistorySelection {
@@ -36,15 +38,21 @@ struct TradeAssetDetailsHistoryPreview {
 }
 
 @MainActor
-final class TradeAssetDetailsHistoryViewModel: ObservableObject {
+protocol TradeAssetDetailsHistoryViewModeling: AnyObject {
+    var statePublisher: AnyPublisher<TradeAssetDetailsHistoryPreview?, Never> { get }
+    func scheduleUpdate()
+}
+
+@MainActor
+final class TradeAssetDetailsHistoryViewModel: ObservableObject, TradeAssetDetailsHistoryViewModeling {
     @Published private(set) var state: TradeAssetDetailsHistoryPreview?
 
     private let wallet: Wallet?
     private let typedAssetId: TradingAssetToken?
     private let historyService: HistoryService
     private let tronUSDTHistoryService: HistoryService
+    private let tronTRXHistoryService: HistoryService
     private let tronUsdtApi: TronUSDTAPI
-    private let tonProofTokenService: TonProofTokenService
     private let accountEventMapper: AccountEventMapper
     private let dateFormatter: DateFormatter
     private let signedAmountFormatter: AmountFormatter
@@ -53,13 +61,17 @@ final class TradeAssetDetailsHistoryViewModel: ObservableObject {
 
     private var task: Task<Void, Never>?
 
+    var statePublisher: AnyPublisher<TradeAssetDetailsHistoryPreview?, Never> {
+        $state.eraseToAnyPublisher()
+    }
+
     init(
         wallet: Wallet?,
         typedAssetId: TradingAssetToken?,
         historyService: HistoryService,
         tronUSDTHistoryService: HistoryService,
+        tronTRXHistoryService: HistoryService,
         tronUsdtApi: TronUSDTAPI,
-        tonProofTokenService: TonProofTokenService,
         accountEventMapper: AccountEventMapper,
         dateFormatter: DateFormatter,
         signedAmountFormatter: AmountFormatter,
@@ -70,8 +82,8 @@ final class TradeAssetDetailsHistoryViewModel: ObservableObject {
         self.typedAssetId = typedAssetId
         self.historyService = historyService
         self.tronUSDTHistoryService = tronUSDTHistoryService
+        self.tronTRXHistoryService = tronTRXHistoryService
         self.tronUsdtApi = tronUsdtApi
-        self.tonProofTokenService = tonProofTokenService
         self.accountEventMapper = accountEventMapper
         self.dateFormatter = dateFormatter
         self.signedAmountFormatter = signedAmountFormatter
@@ -145,8 +157,12 @@ private extension TradeAssetDetailsHistoryViewModel {
                 historyService: historyService
             ).getCache(wallet: wallet)) ?? []
         case let .tronUSDT(wallet):
-            events = (try? HistoryListTronUSDTEventsCacheProvider(
+            events = (try? HistoryListTronEventsCacheProvider(
                 historyService: tronUSDTHistoryService
+            ).getCache(wallet: wallet)) ?? []
+        case let .tronTRX(wallet):
+            events = (try? HistoryListTronEventsCacheProvider(
+                historyService: tronTRXHistoryService
             ).getCache(wallet: wallet)) ?? []
         }
 
@@ -178,6 +194,8 @@ private extension TradeAssetDetailsHistoryViewModel {
             return .jetton(wallet: wallet, jettonMasterAddress: jettonMasterAddress)
         case .tronUsdt:
             return .tronUSDT(wallet: wallet)
+        case .tronTrx:
+            return .tronTRX(wallet: wallet)
         case nil:
             return nil
         }
@@ -213,16 +231,33 @@ private extension TradeAssetDetailsHistoryViewModel {
                 return []
             }
             let tronEvents = try await tronUsdtApi.loadAllTronEvents(
+                wallet: wallet,
                 events: [],
                 address: tronAddress,
                 limit: Constants.loadLimit,
-                tonProofToken: tonProofTokenService.getWalletToken(wallet),
                 startTimestamp: nil,
                 finishTimestamp: nil
             )
             let historyEvents = tronEvents.map(HistoryEvent.tronEvent)
-            try? HistoryListTronUSDTEventsCacheProvider(historyService: tronUSDTHistoryService)
+            try? HistoryListTronEventsCacheProvider(historyService: tronUSDTHistoryService)
                 .setCache(events: historyEvents, wallet: wallet)
+            return historyEvents
+        case let .tronTRX(wallet):
+            guard let tronAddress = wallet.tron?.address else {
+                return []
+            }
+            let transfers = try await tronUsdtApi.loadTRXTransfers(
+                address: tronAddress,
+                limit: Constants.loadLimit,
+                startTimestamp: nil
+            )
+            let historyEvents = transfers.map(HistoryEvent.tronEvent)
+            do {
+                try HistoryListTronEventsCacheProvider(historyService: tronTRXHistoryService)
+                    .setCache(events: historyEvents, wallet: wallet)
+            } catch {
+                Log.w("TRX history cache write failed: \(error)")
+            }
             return historyEvents
         }
     }
@@ -290,7 +325,8 @@ private extension TradeAssetDetailsHistoryViewModel {
                         break
                     }
                 }
-            case let (.tronEvent(tronTransaction), .tronUSDT(wallet)):
+            case let (.tronEvent(tronTransaction), .tronUSDT(wallet)),
+                 let (.tronEvent(tronTransaction), .tronTRX(wallet)):
                 if let item = mapTronPreviewItem(
                     event: tronTransaction,
                     wallet: wallet
@@ -355,8 +391,7 @@ private extension TradeAssetDetailsHistoryViewModel {
         return TradeAssetDetailsHistoryPreview.Item(
             id: "\(event.eventId)#\(actionIndex)",
             icon: .init(
-                image: icon(for: action),
-                tintColor: Color(uiColor: .Icon.secondary)
+                image: icon(for: action)
             ),
             title: title,
             subtitle: subtitle,
@@ -411,23 +446,22 @@ private extension TradeAssetDetailsHistoryViewModel {
         let dateText = formattedDate(for: Date(timeIntervalSince1970: TimeInterval(event.timestamp)))
         let amountText = signedAmountFormatter.format(
             amount: event.amount,
-            fractionDigits: TronSwift.USDT.fractionDigits,
-            accessory: .tokenSymbol(TronSwift.USDT.symbol),
+            fractionDigits: event.token.fractionDigits,
+            accessory: .tokenSymbol(event.token.symbol),
             isNegative: eventType == .send
         )
 
         let icon: UIImage = switch eventType {
         case .send:
-            .App.Icons.Size28.trayArrowUp
+            .TKUIKit.Icons.Size28.trayArrowUp
         case .receive:
-            .App.Icons.Size28.trayArrowDown
+            .TKUIKit.Icons.Size28.trayArrowDown
         }
 
         return TradeAssetDetailsHistoryPreview.Item(
             id: event.txID,
             icon: .init(
-                image: icon,
-                tintColor: Color(uiColor: .Icon.secondary)
+                image: icon
             ),
             title: title,
             subtitle: subtitle,

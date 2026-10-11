@@ -1,6 +1,6 @@
 import BigInt
 import Foundation
-import TKLogging
+import KeeperCoreComponents
 import TonConnectAPI
 import TonSwift
 
@@ -35,7 +35,13 @@ public protocol TonConnectService {
         manifest: TonConnectManifest,
         keeperVersion: String
     ) throws -> TonConnect.ConnectEventSuccess
-    func storeConnectedApp(wallet: Wallet, sessionCrypto: TonConnectSessionCrypto, parameters: TonConnectParameters, manifest: TonConnectManifest, connectionType: TonConnectApp.ConnectionType) throws
+    func storeConnectedApp(
+        wallet: Wallet,
+        sessionCrypto: TonConnectSessionCrypto,
+        parameters: TonConnectParameters,
+        manifest: TonConnectManifest,
+        connectionType: TonConnectApp.ConnectionType
+    ) throws
     func confirmConnectionRequest(
         body: String,
         sessionCrypto: TonConnectSessionCrypto,
@@ -43,6 +49,7 @@ public protocol TonConnectService {
     ) async throws
     func getConnectedApps(forWallet wallet: Wallet) throws -> TonConnectApps
     func disconnectApp(_ app: TonConnectApp, wallet: Wallet) throws
+    func disconnectApp(_ clientId: String, wallet: Wallet) throws
     func disconnectApp(_ idx: Int, wallet: Wallet) throws
 
     func cancelRequest(
@@ -67,13 +74,20 @@ public protocol TonConnectService {
         app: TonConnectApp
     ) async throws
 
+    func confirmDisconnectRequest(
+        appRequest: TonConnect.DisconnectRequest,
+        app: TonConnectApp
+    ) async throws
+
     func getLastEventId() throws -> String
     func saveLastEventId(_ lastEventId: String) throws
     func loadManifest(url: URL) async throws -> TonConnectManifest
 }
 
 final class TonConnectServiceImplementation: TonConnectService {
-    private let urlSession: URLSession
+    private static let tonConnectAppsLock = NSLock()
+
+    private let manifestLoader: TonConnectManifestLoader
     private let tonConnectBridgeAPIClientProvider: TonConnectBridgeAPIClientProvider
     private let tonConnectAppsVault: TonConnectAppsVault
     private let tonConnectRepository: TonConnectRepository
@@ -88,7 +102,7 @@ final class TonConnectServiceImplementation: TonConnectService {
         walletBalanceRepository: WalletBalanceRepository,
         sendService: SendService
     ) {
-        self.urlSession = urlSession
+        self.manifestLoader = TonConnectManifestLoader(urlSession: urlSession)
         self.tonConnectBridgeAPIClientProvider = tonConnectBridgeAPIClientProvider
         self.tonConnectAppsVault = tonConnectAppsVault
         self.tonConnectRepository = tonConnectRepository
@@ -132,6 +146,12 @@ final class TonConnectServiceImplementation: TonConnectService {
         signTonProofHandler: @escaping (_ payload: String) async throws -> TonConnect.ConnectItemReply,
         keeperVersion: String
     ) async throws -> TonConnect.ConnectEventSuccess {
+        guard let requestOrigin = parameters.requestPayload.manifestUrl.normalizedOrigin,
+              let manifestOrigin = manifest.url.normalizedOrigin,
+              requestOrigin == manifestOrigin
+        else {
+            throw TonConnectManifestError.invalidManifest
+        }
         guard wallet.isTonconnectAvailable else {
             throw
                 TonConnectServiceError.unsupportedWalletKind(
@@ -154,7 +174,7 @@ final class TonConnectServiceImplementation: TonConnectService {
         sessionCrypto: TonConnectSessionCrypto
     ) throws -> String {
         let responseData = try JSONEncoder().encode(successResponse)
-        guard let receiverPublicKey = Data(hex: parameters.clientId) else {
+        guard let receiverPublicKey = Data(strictHex: parameters.clientId) else {
             throw TonConnectServiceError.incorrectClientId
         }
         let response = try sessionCrypto.encrypt(
@@ -171,18 +191,21 @@ final class TonConnectServiceImplementation: TonConnectService {
         manifest: TonConnectManifest,
         connectionType: TonConnectApp.ConnectionType
     ) throws {
-        let tonConnectApp = TonConnectApp(
-            clientId: parameters.clientId,
-            manifest: manifest,
-            keyPair: sessionCrypto.keyPair,
-            connectionType: connectionType
-        )
+        try Self.tonConnectAppsLock.withLock {
+            let tonConnectApp = TonConnectApp(
+                clientId: parameters.clientId,
+                manifest: manifest,
+                manifestURL: parameters.requestPayload.manifestUrl,
+                keyPair: sessionCrypto.keyPair,
+                connectionType: connectionType
+            )
 
-        if let apps = try? tonConnectAppsVault.loadValue(key: wallet) {
-            try tonConnectAppsVault.saveValue(apps.addApp(tonConnectApp), for: wallet)
-        } else {
-            let apps = TonConnectApps(apps: [tonConnectApp])
-            try tonConnectAppsVault.saveValue(apps, for: wallet)
+            if let apps = try? tonConnectAppsVault.loadValue(key: wallet) {
+                try tonConnectAppsVault.saveValue(apps.addApp(tonConnectApp), for: wallet)
+            } else {
+                let apps = TonConnectApps(apps: [tonConnectApp])
+                try tonConnectAppsVault.saveValue(apps, for: wallet)
+            }
         }
     }
 
@@ -203,19 +226,45 @@ final class TonConnectServiceImplementation: TonConnectService {
     }
 
     func getConnectedApps(forWallet wallet: Wallet) throws -> TonConnectApps {
-        try tonConnectAppsVault.loadValue(key: wallet)
+        try Self.tonConnectAppsLock.withLock {
+            try getConnectedAppsLocked(forWallet: wallet)
+        }
     }
 
     func disconnectApp(_ app: TonConnectApp, wallet: Wallet) throws {
-        let apps = try getConnectedApps(forWallet: wallet)
-        let updatedApps = apps.removeApp(app)
-        try tonConnectAppsVault.saveValue(updatedApps, for: wallet)
+        try Self.tonConnectAppsLock.withLock {
+            let apps = try getConnectedAppsLocked(forWallet: wallet)
+            let updatedApps = apps.removeApp(app)
+            try tonConnectAppsVault.saveValue(updatedApps, for: wallet)
+        }
+    }
+
+    func disconnectApp(_ clientId: String, wallet: Wallet) throws {
+        try Self.tonConnectAppsLock.withLock {
+            let apps = try getConnectedAppsLocked(forWallet: wallet)
+            let updatedApps = apps.removeApp(clientId: clientId)
+            try tonConnectAppsVault.saveValue(updatedApps, for: wallet)
+        }
     }
 
     func disconnectApp(_ idx: Int, wallet: Wallet) throws {
-        let apps = try getConnectedApps(forWallet: wallet)
-        let updatedApps = apps.removeApp(at: idx)
-        try tonConnectAppsVault.saveValue(updatedApps, for: wallet)
+        try Self.tonConnectAppsLock.withLock {
+            let apps = try getConnectedAppsLocked(forWallet: wallet)
+            let updatedApps = apps.removeApp(at: idx)
+            try tonConnectAppsVault.saveValue(updatedApps, for: wallet)
+        }
+    }
+
+    private func getConnectedAppsLocked(forWallet wallet: Wallet) throws -> TonConnectApps {
+        let apps = try tonConnectAppsVault.loadValue(key: wallet)
+        let preservedApps = apps.apps.filter(\.shouldPreserveStoredConnection)
+        guard preservedApps.count != apps.apps.count else {
+            return apps
+        }
+
+        let result = TonConnectApps(apps: preservedApps)
+        try tonConnectAppsVault.saveValue(result, for: wallet)
+        return result
     }
 
     func cancelRequest(appRequest: TonConnect.SendTransactionRequest, app: TonConnectApp) async throws {
@@ -289,6 +338,25 @@ final class TonConnectServiceImplementation: TonConnectService {
         )
     }
 
+    func confirmDisconnectRequest(appRequest: TonConnect.DisconnectRequest, app: TonConnectApp) async throws {
+        let sessionCrypto = try TonConnectSessionCrypto(privateKey: app.keyPair.privateKey)
+        let body = try TonConnectResponseBuilder
+            .buildDisconnectResponseSuccess(
+                sessionCrypto: sessionCrypto,
+                id: appRequest.id,
+                clientId: app.clientId
+            )
+
+        _ = try await tonConnectBridgeAPIClientProvider.tonConnectBridgerAPIClient().message(
+            query: .init(
+                client_id: sessionCrypto.sessionId,
+                to: app.clientId,
+                ttl: 300
+            ),
+            body: .plainText(.init(stringLiteral: body))
+        )
+    }
+
     func getLastEventId() throws -> String {
         try tonConnectRepository.getLastEventId().lastEventId
     }
@@ -298,64 +366,6 @@ final class TonConnectServiceImplementation: TonConnectService {
     }
 
     func loadManifest(url: URL) async throws -> TonConnectManifest {
-        let urls = [url, url.proxyURL].compactMap { $0 }
-
-        let manifest = try await loadManifest(urls: urls)
-
-        guard manifest.url.host?.contains(".") == true else {
-            throw TonConnectManifestError.invalidManifest
-        }
-        return manifest
-    }
-
-    private func loadManifest(urls: [URL]) async throws -> TonConnectManifest {
-        for (i, url) in urls.enumerated() {
-            let isLastUrl = i == urls.count - 1
-
-            do {
-                let (data, _) = try await urlSession.data(from: url)
-                let jsonDecoder = JSONDecoder()
-                return try jsonDecoder.decode(TonConnectManifest.self, from: data)
-            } catch {
-                guard isLastUrl else { continue }
-
-                switch error {
-                case is DecodingError:
-                    logManifestLoadingFailed(error: .invalidManifest, url: url)
-                    throw TonConnectManifestError.invalidManifest
-                case let urlError as URLError:
-                    if urlError.code == URLError.Code.badURL {
-                        logManifestLoadingFailed(error: .incorrectURL, url: url)
-                        throw TonConnectManifestError.incorrectURL
-                    } else {
-                        logManifestLoadingFailed(error: .loadFailed(error: urlError), url: url)
-                        throw TonConnectManifestError.loadFailed(error: urlError)
-                    }
-                default:
-                    logManifestLoadingFailed(error: .loadFailed(error: error), url: url)
-                    throw TonConnectManifestError.loadFailed(error: error)
-                }
-            }
-        }
-
-        throw TonConnectManifestError.incorrectURL
-    }
-
-    private func logManifestLoadingFailed(error: TonConnectManifestError, url: URL) {
-        let errorDesctiption: String
-
-        switch error {
-        case .incorrectURL: errorDesctiption = "Incorrect URL"
-        case .invalidManifest: errorDesctiption = "Invalid manifest"
-        case let .loadFailed(error): errorDesctiption = error.localizedDescription
-        }
-
-        Log.e(
-            "\(String(reflecting: Self.self)): manifest fetching failed",
-            extraInfo: [
-                "error": errorDesctiption,
-                "url": url.absoluteString,
-            ]
-        )
+        try await manifestLoader.load(url: url)
     }
 }

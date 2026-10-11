@@ -15,11 +15,13 @@ struct TransactionConfirmationAssembly {
     ) -> MVVMModule<TransactionConfirmationViewController, TransactionConfirmationOutput, Void> {
         let viewModel = TransactionConfirmationViewModelImplementation(
             confirmationController: transactionConfirmationController,
+            pendingTransactionsService: keeperCoreMainAssembly.servicesAssembly.pendingTransactionsService(),
             amountFormatter: keeperCoreMainAssembly.formattersAssembly.amountFormatter,
             fundsValidator: keeperCoreMainAssembly.loadersAssembly.insufficientFundsValidator(),
             currencyStore: keeperCoreMainAssembly.storesAssembly.currencyStore,
             ratesService: keeperCoreMainAssembly.servicesAssembly.ratesService(),
             balanceService: keeperCoreMainAssembly.servicesAssembly.balanceService(),
+            multichainAssetBalanceProvider: keeperCoreMainAssembly.multichainAssembly.multichainAssetBalanceProvider,
             batteryCalculation: keeperCoreMainAssembly.batteryAssembly.batteryCalculation,
             configurationAssembly: keeperCoreMainAssembly.configurationAssembly,
             transactionSentNotificationPatch: transactionSentNotificationPatch,
