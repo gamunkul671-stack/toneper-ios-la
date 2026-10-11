@@ -70,7 +70,6 @@
 		84AED7022FDD920000AC3EC6 /* TKFeatureFlagsFirebase in Frameworks */ = {isa = PBXBuildFile; productRef = 84AED7012FDD920000AC3EC6 /* TKFeatureFlagsFirebase */; };
 		C3CC74422BE11EC6006022FE /* TKCoordinator in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74412BE11EC6006022FE /* TKCoordinator */; };
 		C3CC74442BE11F08006022FE /* TKUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74432BE11F08006022FE /* TKUIKit */; };
-		C3CC74452BE11F08006022FE /* TKUIKit in Embed Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74432BE11F08006022FE /* TKUIKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		C3CC74472BE11F0F006022FE /* TKUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74462BE11F0F006022FE /* TKUIKit */; };
 		C3FAB42D2BE11D4400C81547 /* TKScreenKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3FAB42C2BE11D4400C81547 /* TKScreenKit */; };
 /* End PBXBuildFile section */
