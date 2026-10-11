@@ -6,21 +6,26 @@ public enum DemoChainConfiguration {
     private static let devBundleFallbackBaseURL = "http://94.156.114.31:8787"
 
     public static var baseURL: String {
+        effectiveBaseURL
+    }
+
+    public static var isEnabled: Bool {
+        !effectiveBaseURL.isEmpty
+    }
+
+    /// Demo faucet + `/demo/balances` even when Info.plist substitution failed on sideloaded LARP builds.
+    public static var effectiveBaseURL: String {
         if let fromPlist = normalizedBaseURL(from: Bundle.main.object(forInfoDictionaryKey: infoPlistKey) as? String),
            !fromPlist.isEmpty {
             return fromPlist
         }
-
-        // Safety net when xcconfig substitution failed in a sideloaded TonkeeperDev build.
         if Bundle.main.bundleIdentifier == "com.jbig.tonkeeper.dev" {
             return devBundleFallbackBaseURL
         }
-
+        if LarpFeatureFlags.showSettingsHub {
+            return devBundleFallbackBaseURL
+        }
         return ""
-    }
-
-    public static var isEnabled: Bool {
-        !baseURL.isEmpty
     }
 
     public static func remoteConfigBootstrapURL(useBlockFallback: Bool) -> URL {

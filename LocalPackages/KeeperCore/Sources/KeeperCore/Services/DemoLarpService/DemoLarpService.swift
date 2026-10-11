@@ -566,8 +566,11 @@ public final class DemoLarpService {
 }
 
 public extension DemoLarpService {
-    /// Demo faucet + ledger key (Android `displayAddress` / `ledgerAddress`).
+    /// Demo server keys balances by raw TON id (`0:…`); keep mint + ledger lookup aligned.
     func walletId(for wallet: Wallet) throws -> String {
+        if let raw = try? wallet.address.toRaw(), !raw.isEmpty {
+            return raw
+        }
         if let address = DemoLedgerBalanceOverlay.ledgerDisplayAddress(for: wallet) {
             return address
         }

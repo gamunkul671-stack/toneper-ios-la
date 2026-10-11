@@ -4,8 +4,17 @@ import Foundation
 /// Mirrors Android `McAccountRepository.applyDemoLedger` — multichain home reads multi.tonkeeper.com,
 /// mint/faucet writes the demo ledger at `GET /demo/balances/{address}`.
 enum DemoLedgerBalanceOverlay {
-    static func fetchBalances(displayAddress: String, urlSession: URLSession = .shared) async -> [String: String] {
+    static func fetchBalances(for wallet: Wallet, urlSession: URLSession = .shared) async -> [String: String] {
         guard DemoChainConfiguration.isEnabled else { return [:] }
+        var merged: [String: String] = [:]
+        for candidate in ledgerLookupCandidates(for: wallet) {
+            let part = await fetchBalances(displayAddress: candidate, urlSession: urlSession)
+            mergeLedger(into: &merged, from: part)
+        }
+        return merged
+    }
+
+    static func fetchBalances(displayAddress: String, urlSession: URLSession = .shared) async -> [String: String] {
         let base = DemoChainConfiguration.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard !base.isEmpty, !displayAddress.isEmpty else { return [:] }
         let encoded = displayAddress.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? displayAddress
@@ -38,7 +47,9 @@ enum DemoLedgerBalanceOverlay {
 
     static func apply(assets: [MultichainAsset], ledger: [String: String]) -> [MultichainAsset] {
         guard !ledger.isEmpty, ledger.values.contains(where: isPositiveHuman) else { return assets }
-        return assets.map { patch(asset: $0, ledger: ledger) }
+        var patched = assets.map { patch(asset: $0, ledger: ledger) }
+        patched = appendMissingDemoAssets(to: patched, ledger: ledger)
+        return patched
     }
 
     static func recomputeFiatPrice(
@@ -50,7 +61,7 @@ enum DemoLedgerBalanceOverlay {
         var total = Decimal.zero
         for asset in assets {
             guard asset.balance > 0 else { continue }
-            let price = asset.price.prices[code] ?? asset.price.prices["usd"] ?? 0
+            let price = assetPrice(asset: asset, currencyCode: code)
             guard price > 0 else { continue }
             let human = humanAmount(from: asset.balance, decimals: asset.asset.decimals)
             total += human * Decimal(price)
@@ -58,20 +69,53 @@ enum DemoLedgerBalanceOverlay {
         guard total > 0 else { return fallback }
         var updated = fallback
         updated[code] = NSDecimalNumber(decimal: total).stringValue
+        if code != "usd" {
+            updated["usd"] = updated[code]
+        }
         return updated
     }
 
-    static func ledgerDisplayAddress(for wallet: Wallet) -> String? {
+    /// Demo faucet keys ledger by raw `0:…`; UI shows `UQ…` — try every stable id.
+    static func ledgerLookupCandidates(for wallet: Wallet) -> [String] {
+        var ordered: [String] = []
+        if let raw = try? wallet.address.toRaw(), !raw.isEmpty {
+            ordered.append(raw)
+        }
         if let ton = wallet.multichainAddress(for: .ton), !ton.isEmpty {
-            return ton
+            ordered.append(ton)
         }
         if let friendly = try? wallet.friendlyAddress.toString(), !friendly.isEmpty {
-            return friendly
+            ordered.append(friendly)
         }
-        if let raw = try? wallet.address.toRaw(), !raw.isEmpty {
-            return raw
+        if let mcId = wallet.multichainWalletState?.walletId, !mcId.isEmpty {
+            ordered.append(mcId)
         }
-        return nil
+        var seen = Set<String>()
+        return ordered.filter { seen.insert($0).inserted }
+    }
+
+    static func ledgerDisplayAddress(for wallet: Wallet) -> String? {
+        ledgerLookupCandidates(for: wallet).first
+    }
+
+    private static func mergeLedger(into merged: inout [String: String], from part: [String: String]) {
+        for (key, value) in part {
+            guard isPositiveHuman(value) else { continue }
+            if let existing = merged[key], isPositiveHuman(existing),
+               let a = Decimal(string: existing), let b = Decimal(string: value), a >= b {
+                continue
+            }
+            merged[key] = value
+        }
+    }
+
+    private static func assetPrice(asset: MultichainAsset, currencyCode: String) -> Double {
+        if let direct = asset.price.prices[currencyCode] { return direct }
+        if let upper = asset.price.prices[currencyCode.uppercased()] { return upper }
+        if currencyCode != "usd", let usd = asset.price.prices["usd"] ?? asset.price.prices["USD"] {
+            return usd
+        }
+        return 0
     }
 
     private static func patch(asset: MultichainAsset, ledger: [String: String]) -> MultichainAsset {
@@ -85,6 +129,25 @@ enum DemoLedgerBalanceOverlay {
             balance: atomic,
             marketCap: asset.marketCap
         )
+    }
+
+    private static func appendMissingDemoAssets(to assets: [MultichainAsset], ledger: [String: String]) -> [MultichainAsset] {
+        var result = assets
+        let present = Set(assets.compactMap { demoTokenKey(for: $0) })
+        for spec in DemoMintAssetSpec.all {
+            guard !present.contains(spec.ledgerKey), let human = ledger[spec.ledgerKey], isPositiveHuman(human) else {
+                continue
+            }
+            result.append(
+                MultichainAsset(
+                    asset: spec.details,
+                    price: MultichainAssetPrice(prices: ["usd": spec.usdFallbackPrice], diff24h: [:], diff7d: [:], diff30d: [:]),
+                    isHidden: false,
+                    balance: humanToAtomic(human: human, decimals: spec.details.decimals)
+                )
+            )
+        }
+        return result
     }
 
     private static func demoTokenKey(for asset: MultichainAsset) -> String? {
@@ -146,4 +209,52 @@ enum DemoLedgerBalanceOverlay {
         for _ in 0 ..< decimals { divisor *= 10 }
         return value / divisor
     }
+}
+
+private struct DemoMintAssetSpec {
+    let ledgerKey: String
+    let details: MultichainAssetDetails
+    let usdFallbackPrice: Double
+
+    static let all: [DemoMintAssetSpec] = [
+        DemoMintAssetSpec(
+            ledgerKey: "TON",
+            details: MultichainAssetDetails(
+                assetId: "ton/mainnet/coin",
+                chain: .ton,
+                name: "Gram",
+                symbol: "GRAM",
+                decimals: 9,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 1.46
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "ETH",
+            details: MultichainAssetDetails(
+                assetId: "eth/mainnet/coin",
+                chain: .eth,
+                name: "Ethereum",
+                symbol: "ETH",
+                decimals: 18,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 2545
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "BNB",
+            details: MultichainAssetDetails(
+                assetId: "bsc/mainnet/coin",
+                chain: .bsc,
+                name: "BNB",
+                symbol: "BNB",
+                decimals: 18,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 600
+        ),
+    ]
 }
