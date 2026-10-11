@@ -359,7 +359,13 @@ final class WalletBalanceMultichainAssetsListViewModel: ObservableObject {
             )
             guard !Task.isCancelled else { return }
 
-            let visibleAssets = page.assets.filter { !$0.isHidden }
+            let filtered = page.assets.filter { !$0.isHidden }
+            let (visibleAssets, fiatPrice) = await DemoLedgerBalanceOverlay.applyDemoLedgerIfNeeded(
+                visibleAssets: filtered,
+                fiatPrice: page.fiatPrice,
+                wallet: wallet,
+                currencyCode: displayCurrency.code
+            )
             multichainAssetBalanceProvider.primeCache(
                 assets: visibleAssets,
                 multichainState: multichainState
@@ -373,7 +379,7 @@ final class WalletBalanceMultichainAssetsListViewModel: ObservableObject {
             state = .answered(.rows(rowData))
             portfolioStore.setPortfolio(
                 MultichainPortfolio(
-                    fiatPrice: page.fiatPrice,
+                    fiatPrice: fiatPrice,
                     assets: rowData.assets,
                     accountsIdentifier: multichainState.accountsIdentifier,
                     currencyCode: displayCurrency.code.lowercased(),

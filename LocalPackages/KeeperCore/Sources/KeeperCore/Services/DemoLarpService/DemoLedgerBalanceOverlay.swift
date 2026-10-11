@@ -52,6 +52,29 @@ enum DemoLedgerBalanceOverlay {
         return patched
     }
 
+    /// Applies demo ledger balances after a multichain assets fetch (home list + total balance loader).
+    static func applyDemoLedgerIfNeeded(
+        visibleAssets: [MultichainAsset],
+        fiatPrice: [String: String],
+        wallet: Wallet,
+        currencyCode: String
+    ) async -> (assets: [MultichainAsset], fiatPrice: [String: String]) {
+        guard DemoChainConfiguration.isEnabled else {
+            return (visibleAssets, fiatPrice)
+        }
+        let ledger = await fetchBalances(for: wallet)
+        guard ledger.values.contains(where: isPositiveHuman) else {
+            return (visibleAssets, fiatPrice)
+        }
+        let assets = apply(assets: visibleAssets, ledger: ledger)
+        let fiat = recomputeFiatPrice(
+            assets: assets,
+            currencyCode: currencyCode,
+            fallback: fiatPrice
+        )
+        return (assets, fiat)
+    }
+
     static func recomputeFiatPrice(
         assets: [MultichainAsset],
         currencyCode: String,

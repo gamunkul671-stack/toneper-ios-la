@@ -185,19 +185,13 @@ public final class LoadersAssembly {
                                 hideDust: hidesDustBalances ? true : nil
                             )
                             guard !Task.isCancelled else { return }
-                            var visibleAssets = page.assets.filter { !$0.isHidden }
-                            var fiatPrice = page.fiatPrice
-                            if DemoChainConfiguration.isEnabled {
-                                let ledger = await DemoLedgerBalanceOverlay.fetchBalances(for: wallet)
-                                if ledger.values.contains(where: { Decimal(string: $0).map { $0 > 0 } ?? false }) {
-                                    visibleAssets = DemoLedgerBalanceOverlay.apply(assets: visibleAssets, ledger: ledger)
-                                    fiatPrice = DemoLedgerBalanceOverlay.recomputeFiatPrice(
-                                        assets: visibleAssets,
-                                        currencyCode: currency.code,
-                                        fallback: page.fiatPrice
-                                    )
-                                }
-                            }
+                            let filtered = page.assets.filter { !$0.isHidden }
+                            let (visibleAssets, fiatPrice) = await DemoLedgerBalanceOverlay.applyDemoLedgerIfNeeded(
+                                visibleAssets: filtered,
+                                fiatPrice: page.fiatPrice,
+                                wallet: wallet,
+                                currencyCode: currency.code
+                            )
                             storesAssembly.multichainPortfolioStore.setPortfolio(
                                 MultichainPortfolio(
                                     fiatPrice: fiatPrice,
