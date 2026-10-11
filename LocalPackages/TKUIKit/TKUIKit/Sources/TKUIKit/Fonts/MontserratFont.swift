@@ -4,11 +4,7 @@ public struct MontserratFont {
     public let name: String
     init(name: String) {
         self.name = name
-        do {
-            try registerFont(name: name)
-        } catch {
-            fatalError("Failed to register font: \(name)")
-        }
+        registerMontserratFont(named: name)
     }
 
     public static let medium = MontserratFont(name: "Montserrat-Medium")
@@ -16,16 +12,18 @@ public struct MontserratFont {
     public static let bold = MontserratFont(name: "Montserrat-Bold")
 }
 
-enum FontError: Swift.Error {
+private enum MontserratFontRegistrationError: Error {
     case failedToRegisterFont
 }
 
-func registerFont(name: String) throws {
-    guard let fontUrl = Bundle.module.url(forResource: name, withExtension: "ttf"),
-          let fontDataProvider = CGDataProvider(url: fontUrl as CFURL),
-          let font = CGFont(fontDataProvider),
-          CTFontManagerRegisterGraphicsFont(font, nil)
+private func registerMontserratFont(named name: String) {
+    guard UIFont(name: name, size: 1) == nil else { return }
+    guard
+        let fontUrl = Bundle.module.url(forResource: name, withExtension: "ttf"),
+        let fontDataProvider = CGDataProvider(url: fontUrl as CFURL),
+        let font = CGFont(fontDataProvider),
+        CTFontManagerRegisterGraphicsFont(font, nil)
     else {
-        throw FontError.failedToRegisterFont
+        fatalError("Failed to register Montserrat font: \(name)")
     }
 }

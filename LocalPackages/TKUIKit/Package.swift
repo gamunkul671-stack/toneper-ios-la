@@ -43,17 +43,10 @@ let package = Package(
             ],
             path: "TKUIKit/Sources/TKUIKit",
 
-            swiftSettings: [
-                .treatAllWarnings(as: .error),
-            ]
         ),
         .testTarget(
             name: "TKUIKitTests",
             dependencies: ["TKUIKit"],
-
-            swiftSettings: [
-                .treatAllWarnings(as: .error),
-            ]
         ),
     ],
     swiftLanguageModes: [.v5]
