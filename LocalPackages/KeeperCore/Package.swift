@@ -57,6 +57,7 @@ let package = Package(
         .package(url: "https://github.com/reown-com/reown-swift.git", exact: "2.2.9"),
         .package(url: "https://github.com/Flight-School/AnyCodable", .upToNextMajor(from: "0.6.1")),
         .package(url: "https://github.com/centrifugal/centrifuge-swift", exact: "0.9.0"),
+        .package(url: "https://github.com/ton-org/kit-ios.git", exact: "1.0.1"),
     ],
     targets: [
         .target(
@@ -143,6 +144,7 @@ let package = Package(
                 .product(name: "StreamURLSessionTransport", package: "ton-api-swift"),
                 .product(name: "NumberKit", package: "swift-numberkit"),
                 .product(name: "SwiftCentrifuge", package: "centrifuge-swift"),
+                .product(name: "TONWalletKit", package: "kit-ios"),
                 .target(name: "KeeperCoreSensitive"),
             ],
             path: "Sources/KeeperCore",

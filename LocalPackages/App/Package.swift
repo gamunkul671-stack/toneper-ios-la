@@ -48,6 +48,7 @@ let package = Package(
         .package(path: "../AppModules/AppUI"),
         .package(path: "../AppModules/Stories"),
         .package(path: "../AppModules/SignRaw"),
+        .package(url: "https://github.com/ton-org/kit-ios.git", exact: "1.0.1"),
     ],
     targets: [
         .target(
@@ -86,6 +87,7 @@ let package = Package(
                 .product(name: "KeeperCoreComponents", package: "KeeperCore"),
                 .product(name: "KeeperCoreSensitive", package: "KeeperCore"),
                 .product(name: "NumberKit", package: "swift-numberkit"),
+                .product(name: "TONWalletKit", package: "kit-ios"),
             ],
             resources: [.process("Resources")],
 

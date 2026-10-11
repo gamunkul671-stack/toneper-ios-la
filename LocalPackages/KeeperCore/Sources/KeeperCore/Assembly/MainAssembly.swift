@@ -31,6 +31,11 @@ public final class MainAssembly {
     public let multichainAssembly: MultichainAssembly
     public let deeplinkParser: DeeplinkParser
     public let walletConnectAssembly: WalletConnectAssembly
+    public private(set) lazy var tonWalletKitAssembly = TONWalletKitAssembly(
+        storesAssembly: storesAssembly,
+        tonConnectAssembly: tonConnectAssembly,
+        apiAssembly: apiAssembly
+    )
     let tradingAssembly: TradingAssembly
 
     init(
