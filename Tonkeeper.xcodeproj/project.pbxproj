@@ -636,7 +636,7 @@
 				0EE26810F22145019CFD818B /* XCLocalSwiftPackageReference "LocalPackages/TKUIKit" */,
 				D9FEC71A07944EFF81FC9FA1 /* XCLocalSwiftPackageReference "LocalPackages/TKCore" */,
 				EA091DBCED0E4135950F3AB6 /* XCLocalSwiftPackageReference "LocalPackages/KeeperCore" */,
-				D1EB183B90014E6A9D2F1483 /* XCLocalSwiftPackageReference "LocalPackages/TKStories" */,
+				D1EB183B90014E6A9D2F1483 /* XCLocalSwiftPackageReference "LocalPackages/AppModules/Stories" */,
 				D7BFCA43DDF04845A6D2348C /* XCLocalSwiftPackageReference "LocalPackages/App" */,
 				529F5C356D354FF68B293DBD /* XCLocalSwiftPackageReference "LocalPackages/TKCoordinator" */,
 				71FC81BC9BB240B583160552 /* XCLocalSwiftPackageReference "LocalPackages/TKScreenKit" */,
@@ -1971,9 +1971,9 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = LocalPackages/TKScreenKit;
 		};
-		D1EB183B90014E6A9D2F1483 /* XCLocalSwiftPackageReference "LocalPackages/TKStories" */ = {
+		D1EB183B90014E6A9D2F1483 /* XCLocalSwiftPackageReference "LocalPackages/AppModules/Stories" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = LocalPackages/TKStories;
+			relativePath = LocalPackages/AppModules/Stories;
 		};
 		D7BFCA43DDF04845A6D2348C /* XCLocalSwiftPackageReference "LocalPackages/App" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -2082,7 +2082,7 @@
 		};
 		7DF339912CB400F2003D689D /* TKStories */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = D1EB183B90014E6A9D2F1483 /* XCLocalSwiftPackageReference "LocalPackages/TKStories" */;
+			package = D1EB183B90014E6A9D2F1483 /* XCLocalSwiftPackageReference "LocalPackages/AppModules/Stories" */;
 			productName = TKStories;
 		};
 		847B62DF2F82499D006F7706 /* KeeperCore */ = {
