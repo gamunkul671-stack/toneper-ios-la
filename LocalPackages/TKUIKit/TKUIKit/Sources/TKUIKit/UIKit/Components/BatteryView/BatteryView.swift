@@ -152,7 +152,7 @@ private extension BatteryView.Size {
         case .size24, .size52:
             return nil
         case .size34, .size44, .size128:
-            return .TKUIKit.Icons.Vector.flash
+            return .TKUIKit.Icons.Size16.batteryFlash
         }
     }
 
