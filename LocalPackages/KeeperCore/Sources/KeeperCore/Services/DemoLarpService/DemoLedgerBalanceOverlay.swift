@@ -65,7 +65,7 @@ enum DemoLedgerBalanceOverlay {
         if let ton = wallet.multichainAddress(for: .ton), !ton.isEmpty {
             return ton
         }
-        if let friendly = try? wallet.friendlyAddress.toString(bounceable: false), !friendly.isEmpty {
+        if let friendly = try? wallet.friendlyAddress.toString(), !friendly.isEmpty {
             return friendly
         }
         if let raw = try? wallet.address.toRaw(), !raw.isEmpty {
@@ -141,7 +141,7 @@ enum DemoLedgerBalanceOverlay {
 
     private static func humanAmount(from balance: BigUInt, decimals: Int) -> Decimal {
         guard balance > 0 else { return 0 }
-        var value = Decimal(string: String(balance)) ?? 0
+        let value = Decimal(string: String(balance)) ?? 0
         var divisor = Decimal(1)
         for _ in 0 ..< decimals { divisor *= 10 }
         return value / divisor
