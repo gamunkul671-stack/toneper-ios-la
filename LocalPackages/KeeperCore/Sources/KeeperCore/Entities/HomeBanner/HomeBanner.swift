@@ -37,6 +37,11 @@ public struct HomeBanner: Codable, Equatable, Hashable, Identifiable {
         public let title: String
         public let type: ButtonType
 
+        public init(title: String, type: ButtonType) {
+            self.title = title
+            self.type = type
+        }
+
         enum CodingKeys: String, CodingKey {
             case type
             case payload

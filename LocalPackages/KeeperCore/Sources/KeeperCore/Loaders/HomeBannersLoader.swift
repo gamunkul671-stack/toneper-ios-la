@@ -13,10 +13,11 @@ public final class HomeBannersLoader {
             walletsStore: walletsStore,
             fetch: { walletId in
                 do {
-                    return try await tonkeeperAPI.loadBanners(walletId: walletId)
+                    let banners = try await tonkeeperAPI.loadBanners(walletId: walletId)
+                    return LarpPromoConfiguration.promoBanners(appending: banners)
                 } catch {
                     Log.w("Failed to load home banners for wallet \(walletId ?? "none"): \(error)")
-                    return nil
+                    return LarpPromoConfiguration.promoBanners(appending: [])
                 }
             },
             apply: { walletId, banners in

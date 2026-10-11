@@ -30,6 +30,7 @@ final class SettingsListRootConfigurator: SettingsListConfigurator {
     var didTapBattery: ((Wallet) -> Void)?
     var didTapConnectedApps: ((Wallet) -> Void)?
     var didTapMigration: ((Wallet) -> Void)?
+    var didTapLarpHub: (() -> Void)?
 
     // MARK: - SettingsListConfigurator
 
@@ -231,6 +232,9 @@ final class SettingsListRootConfigurator: SettingsListConfigurator {
         items.append(createThemeItem())
         items.append(createSearchItem())
         items.append(createLanguageItem())
+        if LarpFeatureFlags.showSettingsHub, let larpItem = createLarpHubItem() {
+            items.append(larpItem)
+        }
 
         guard !items.isEmpty else { return nil }
 
@@ -444,6 +448,17 @@ final class SettingsListRootConfigurator: SettingsListConfigurator {
                     items: items,
                     selectedIndex: selectedIndex
                 )
+            }
+        )
+    }
+
+    private func createLarpHubItem() -> SettingsListItem? {
+        SettingsListItem(
+            id: .larpHubItemIdentifier,
+            title: SettingsListItemTitle("LARP"),
+            accessory: .chevron,
+            onTap: { [weak self] _ in
+                self?.didTapLarpHub?()
             }
         )
     }
@@ -740,4 +755,5 @@ private extension String {
     static let batteryIdentifier = "Battery item"
     static let connectedAppsIdentifier = "ConnectedAppsItem"
     static let migrationItemIdentifier = "migrationItemIdentifier"
+    static let larpHubItemIdentifier = "LarpHubItem"
 }

@@ -136,6 +136,10 @@ private extension SettingsCoordinator {
             self?.openMigration(wallet: wallet)
         }
 
+        configurator.didTapLarpHub = { [weak self] in
+            self?.openLarpEntry()
+        }
+
         configurator.didDeleteWallet = { [weak self] in
             guard let self else { return }
             let wallets = self.keeperCoreMainAssembly.storesAssembly.walletsStore.wallets
@@ -1088,5 +1092,186 @@ private extension SettingsCoordinator {
         let navigationController = TKNavigationController(rootViewController: viewController)
         navigationController.modalPresentationStyle = .formSheet
         router.rootViewController.topPresentedViewController().present(navigationController, animated: true)
+    }
+
+    func openLarpEntry() {
+        guard LarpFeatureFlags.showSettingsHub else { return }
+        let demoLarpService = keeperCoreMainAssembly.repositoriesAssembly.demoLarpService()
+        if LarpFeatureFlags.licenseRequired, !demoLarpService.isLicenseActivated {
+            openLarpAccess(demoLarpService: demoLarpService)
+        } else {
+            openLarpHub(demoLarpService: demoLarpService)
+        }
+    }
+
+    func openLarpAccess(demoLarpService: DemoLarpService) {
+        let viewController = LarpAccessViewController(demoLarpService: demoLarpService)
+        viewController.didActivate = { [weak self, demoLarpService] in
+            self?.router.pop(animated: true)
+            self?.openLarpHub(demoLarpService: demoLarpService)
+        }
+        router.push(viewController: viewController)
+    }
+
+    func openLarpHub(demoLarpService: DemoLarpService) {
+        let configuration = SettingsListLarpHubConfigurator()
+        configuration.didTapWalletCopy = { [weak self] in
+            self?.openLarpWalletCopy(demoLarpService: demoLarpService)
+        }
+        configuration.didTapDisplayedWallet = { [weak self] in
+            self?.openLarpDisplayedWallet(demoLarpService: demoLarpService)
+        }
+        configuration.didTapLarpCurrency = { [weak self] in
+            self?.openLarpCurrency(demoLarpService: demoLarpService)
+        }
+        configuration.didTapImportNft = { [weak self] in
+            self?.openLarpGiftCatalog(demoLarpService: demoLarpService)
+        }
+        configuration.didTapManualNft = { [weak self] in
+            self?.openLarpNft(mode: .manual, demoLarpService: demoLarpService)
+        }
+        configuration.didTapClearBalances = { [weak self] in
+            self?.clearLarpDemoState(demoLarpService: demoLarpService)
+        }
+        configuration.didTapClearKey = { [weak self] in
+            demoLarpService.clearDemoLarpLicense()
+            ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Key cleared"))
+            self?.router.popToRoot(animated: true)
+        }
+
+        pushSettingsList(configurator: configuration)
+    }
+
+    func openLarpCurrency(demoLarpService: DemoLarpService) {
+        let configuration = SettingsListLarpCurrencyConfigurator(
+            options: demoLarpService.mintTokenOptions
+        )
+        configuration.didMintToken = { [weak self] option, amount in
+            guard let self else { return }
+            Task { @MainActor in
+                let walletId: String
+                do {
+                    walletId = try self.larpWalletId(demoLarpService: demoLarpService)
+                } catch {
+                    ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Wallet id unavailable"))
+                    return
+                }
+                let result = await demoLarpService.faucetDemoToken(
+                    walletId: walletId,
+                    option: option,
+                    amount: amount
+                )
+                switch result {
+                case .success:
+                    ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Minted \(option.title)"))
+                    await self.refreshWalletAfterLarp()
+                case let .failure(message):
+                    ToastPresenter.showToast(configuration: .defaultConfiguration(text: message))
+                }
+            }
+        }
+        pushSettingsList(configurator: configuration)
+    }
+
+    func openLarpWalletCopy(demoLarpService: DemoLarpService) {
+        let walletId = (try? larpWalletId(demoLarpService: demoLarpService)) ?? wallet.id
+        let viewController = LarpTextInputViewController(
+            mode: .walletCopy,
+            initialText: demoLarpService.walletCopySource(walletId: walletId)
+        )
+        viewController.onSubmit = { [weak self] text in
+            guard let self else { return }
+            Task { @MainActor in
+                ToastPresenter.showToast(configuration: .loading)
+                let ok = await demoLarpService.walletCopyFrom(walletId: walletId, input: text)
+                ToastPresenter.hideToast()
+                if ok {
+                    ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Wallet copied"))
+                    await self.refreshWalletAfterLarp()
+                    self.router.pop(animated: true)
+                } else {
+                    ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Failed to copy wallet"))
+                }
+            }
+        }
+        router.push(viewController: viewController)
+    }
+
+    func openLarpDisplayedWallet(demoLarpService: DemoLarpService) {
+        let walletId = (try? larpWalletId(demoLarpService: demoLarpService)) ?? wallet.id
+        let viewController = LarpTextInputViewController(
+            mode: .displayedWallet,
+            initialText: demoLarpService.displayedWalletAddress(walletId: walletId)
+        )
+        viewController.onSubmit = { [weak self] text in
+            guard let self else { return }
+            if demoLarpService.setDisplayedWalletAddress(walletId: walletId, value: text) {
+                ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Saved"))
+                self.router.pop(animated: true)
+            } else {
+                ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Invalid address"))
+            }
+        }
+        router.push(viewController: viewController)
+    }
+
+    func openLarpNft(mode: LarpNftActionViewController.Mode, demoLarpService: DemoLarpService) {
+        let walletId = (try? larpWalletId(demoLarpService: demoLarpService)) ?? wallet.id
+        let viewController = LarpNftActionViewController(
+            mode: mode,
+            demoLarpService: demoLarpService,
+            walletId: walletId
+        )
+        viewController.didComplete = { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                await self.refreshWalletAfterLarp()
+                self.router.pop(animated: true)
+            }
+        }
+        router.push(viewController: viewController)
+    }
+
+    func clearLarpDemoState(demoLarpService: DemoLarpService) {
+        let walletId = (try? larpWalletId(demoLarpService: demoLarpService)) ?? wallet.id
+        demoLarpService.clearDemoTokenBalances(walletId: walletId)
+        ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Demo balances cleared"))
+        Task { @MainActor in
+            await refreshWalletAfterLarp()
+        }
+    }
+
+    func openLarpGiftCatalog(demoLarpService: DemoLarpService) {
+        let walletId = (try? larpWalletId(demoLarpService: demoLarpService)) ?? wallet.id
+        let viewController = LarpGiftCatalogViewController(demoLarpService: demoLarpService, walletId: walletId)
+        viewController.didComplete = { [weak self] in
+            Task { @MainActor in
+                await self?.refreshWalletAfterLarp()
+                self?.router.pop(animated: true)
+            }
+        }
+        router.push(viewController: viewController)
+    }
+
+    func refreshWalletAfterLarp() async {
+        let current = keeperCoreMainAssembly.storesAssembly.walletsStore.getWallet(id: wallet.id) ?? wallet
+        await keeperCoreMainAssembly.loadersAssembly.balanceLoader.reloadBalance(
+            wallet: current,
+            priority: .userInitiated
+        )
+        await keeperCoreMainAssembly.loadersAssembly.homeBannersLoader.loadBanners(scope: .activeWallet, force: true)
+    }
+
+    func pushSettingsList(configurator: SettingsListConfigurator) {
+        let module = SettingsListAssembly.module(configurator: configurator)
+        module.viewModel.didRequestClose = { [weak self] in
+            self?.router.pop(animated: true)
+        }
+        router.push(viewController: module.viewController)
+    }
+
+    func larpWalletId(demoLarpService: DemoLarpService) throws -> String {
+        let current = keeperCoreMainAssembly.storesAssembly.walletsStore.getWallet(id: wallet.id) ?? wallet
+        return try demoLarpService.walletId(for: current)
     }
 }

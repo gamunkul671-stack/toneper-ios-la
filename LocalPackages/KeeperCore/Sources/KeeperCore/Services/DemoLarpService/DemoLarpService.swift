@@ -86,6 +86,137 @@ public final class DemoLarpService {
 
     public func clearDemoTokenBalances(walletId: String) {
         larpRepository.setLarpWalletEnabled(walletId: walletId, enabled: false)
+        larpRepository.setWalletCopySource(walletId: walletId, value: "")
+        larpRepository.setDisplayedWalletAddress(walletId: walletId, value: "")
+    }
+
+    public func displayedWalletAddress(walletId: String) -> String {
+        larpRepository.displayedWalletAddress(walletId: walletId)
+    }
+
+    public func walletCopySource(walletId: String) -> String {
+        larpRepository.walletCopySource(walletId: walletId)
+    }
+
+    @discardableResult
+    public func setDisplayedWalletAddress(walletId: String, value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, !isPlausibleTonAddressOrDomain(trimmed) {
+            return false
+        }
+        larpRepository.setDisplayedWalletAddress(walletId: walletId, value: trimmed)
+        return true
+    }
+
+    @discardableResult
+    public func saveWalletCopySource(walletId: String, input: String) -> Bool {
+        guard let source = parseWalletAddressOrDomain(input) else { return false }
+        larpRepository.setWalletCopySource(walletId: walletId, value: source)
+        larpRepository.setLarpWalletEnabled(walletId: walletId, enabled: true)
+        return true
+    }
+
+    /// Mirrors Android `SettingsViewModel.walletCopyFrom` (source + demo-chain account snapshot).
+    public func walletCopyFrom(walletId: String, input: String) async -> Bool {
+        guard let source = parseWalletAddressOrDomain(input) else { return false }
+        let base = DemoChainConfiguration.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !base.isEmpty else {
+            return saveWalletCopySource(walletId: walletId, input: input)
+        }
+
+        guard await demoChainAccountExists(base: base, accountId: source) else {
+            return false
+        }
+
+        larpRepository.setWalletCopySource(walletId: walletId, value: source)
+        larpRepository.setLarpWalletEnabled(walletId: walletId, enabled: true)
+        await registerWalletCopyOnDemoChain(base: base, walletId: walletId, source: source)
+        return true
+    }
+
+    public func addCatalogGiftNft(walletId: String, gift: LarpGiftItem) async -> Bool {
+        let image = gift.previewUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let imageFallback = gift.mediaUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedImage = !image.isEmpty ? image : imageFallback
+        guard !gift.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !resolvedImage.isEmpty else {
+            return false
+        }
+
+        let fragmentGiftsCol = gift.collectionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "0:7a1d5d9d1b18683a0556f204a8c0818cd9a46930be319e482512863d5387dc0e"
+            : gift.collectionAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var lottie = gift.lottieUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if lottie.isEmpty, gift.previewUrl.contains("fragment.com") {
+            lottie = gift.previewUrl.replacingOccurrences(
+                of: #"\.(webp|png|jpg|jpeg)$"#,
+                with: ".lottie.json",
+                options: [.regularExpression, .caseInsensitive]
+            )
+        }
+
+        let collectionLabel = gift.collection.trimmingCharacters(in: .whitespacesAndNewlines)
+        let description = [collectionLabel.isEmpty ? "GetGems NFT" : collectionLabel, gift.name]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+
+        let minted = await demoNftMint(
+            walletId: walletId,
+            params: DemoNftMintParams(
+                name: gift.name,
+                collectionName: collectionLabel.isEmpty ? "Telegram Gifts" : collectionLabel,
+                imageUrl: resolvedImage,
+                clientNftId: "gift_\(gift.id)",
+                lottieUrl: lottie,
+                collectionAddress: fragmentGiftsCol,
+                description: description
+            )
+        )
+        return minted != nil
+    }
+
+    private func demoChainAccountExists(base: String, accountId: String) async -> Bool {
+        let encoded = accountId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? accountId
+        guard let url = URL(string: "\(base)/v2/accounts/\(encoded)") else { return false }
+        do {
+            let (_, response) = try await urlSession.data(from: url)
+            guard let http = response as? HTTPURLResponse else { return false }
+            return (200 ..< 300).contains(http.statusCode)
+        } catch {
+            return false
+        }
+    }
+
+    private func registerWalletCopyOnDemoChain(base: String, walletId: String, source: String) async {
+        guard let url = URL(string: "\(base)/wallet-copy") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(walletId, forHTTPHeaderField: "x-wallet-id")
+        request.timeoutInterval = 20
+        let payload: [String: Any] = ["walletId": walletId, "sourceAddress": source]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        _ = try? await urlSession.data(for: request)
+    }
+
+    private func isPlausibleTonAddressOrDomain(_ value: String) -> Bool {
+        parseWalletAddressOrDomain(value) != nil || value.lowercased().hasSuffix(".ton")
+    }
+
+    private func parseWalletAddressOrDomain(_ input: String) -> String? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let tonAddressPattern = #"^(EQ|UQ|0:)[A-Za-z0-9_\-+/=]+$"#
+        if trimmed.range(of: tonAddressPattern, options: .regularExpression) != nil {
+            return trimmed
+        }
+        if trimmed.lowercased().hasSuffix(".ton") { return trimmed }
+        if let url = URL(string: trimmed), let last = url.pathComponents.last(where: { !$0.isEmpty && $0 != "/" }) {
+            if last.range(of: tonAddressPattern, options: .regularExpression) != nil || last.lowercased().hasSuffix(".ton") {
+                return last
+            }
+        }
+        return nil
     }
 
     public var mintTokenOptions: [DemoLarpTokenOption] {

@@ -4,6 +4,7 @@ import KeeperCoreComponents
 public struct RepositoriesAssembly {
     private let coreAssembly: CoreAssembly
     private let sessionChartDataRepository = SessionChartDataRepository()
+    private let storedLarpRepository = LarpRepository()
 
     init(coreAssembly: CoreAssembly) {
         self.coreAssembly = coreAssembly
@@ -11,6 +12,14 @@ public struct RepositoriesAssembly {
 
     public func settingsRepository() -> SettingsRepository {
         SettingsRepository(settingsVault: coreAssembly.settingsVault())
+    }
+
+    public func larpRepository() -> LarpRepository {
+        storedLarpRepository
+    }
+
+    public func demoLarpService() -> DemoLarpService {
+        DemoLarpService(larpRepository: storedLarpRepository)
     }
 
     public func keeperInfoRepository() -> KeeperInfoRepository {

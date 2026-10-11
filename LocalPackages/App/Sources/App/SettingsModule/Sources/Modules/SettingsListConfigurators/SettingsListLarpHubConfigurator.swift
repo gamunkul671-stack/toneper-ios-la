@@ -2,6 +2,8 @@ import KeeperCore
 import UIKit
 
 final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
+    var didTapWalletCopy: (() -> Void)?
+    var didTapDisplayedWallet: (() -> Void)?
     var didTapLarpCurrency: (() -> Void)?
     var didTapImportNft: (() -> Void)?
     var didTapManualNft: (() -> Void)?
@@ -15,7 +17,9 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
 
     func getInitialState() -> SettingsListState {
         var items: [SettingsListItemsSectionItem] = [
+            .listItem(createWalletCopyItem()),
             .listItem(createCurrencyItem()),
+            .listItem(createDisplayedWalletItem()),
             .listItem(createImportNftItem()),
             .listItem(createManualNftItem()),
             .listItem(createClearBalancesItem()),
@@ -28,10 +32,28 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
         ])
     }
 
+    private func createWalletCopyItem() -> SettingsListItem {
+        SettingsListItem(
+            id: .larpWalletCopyItemIdentifier,
+            title: SettingsListItemTitle("Wallet copy"),
+            accessory: .chevron,
+            onTap: { [weak self] _ in self?.didTapWalletCopy?() }
+        )
+    }
+
+    private func createDisplayedWalletItem() -> SettingsListItem {
+        SettingsListItem(
+            id: .larpDisplayedWalletItemIdentifier,
+            title: SettingsListItemTitle("Displayed wallet address"),
+            accessory: .chevron,
+            onTap: { [weak self] _ in self?.didTapDisplayedWallet?() }
+        )
+    }
+
     private func createCurrencyItem() -> SettingsListItem {
         SettingsListItem(
             id: .larpCurrencyItemIdentifier,
-            title: SettingsListItemTitle("Larp Currency"),
+            title: SettingsListItemTitle("LARP tokens"),
             accessory: .chevron,
             onTap: { [weak self] _ in self?.didTapLarpCurrency?() }
         )
@@ -40,7 +62,7 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
     private func createImportNftItem() -> SettingsListItem {
         SettingsListItem(
             id: .larpImportNftItemIdentifier,
-            title: SettingsListItemTitle("Import NFT"),
+            title: SettingsListItemTitle("Telegram Gifts & NFTs"),
             accessory: .chevron,
             onTap: { [weak self] _ in self?.didTapImportNft?() }
         )
@@ -73,6 +95,8 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
 }
 
 private extension String {
+    static let larpWalletCopyItemIdentifier = "LarpWalletCopyItem"
+    static let larpDisplayedWalletItemIdentifier = "LarpDisplayedWalletItem"
     static let larpCurrencyItemIdentifier = "LarpCurrencyItem"
     static let larpImportNftItemIdentifier = "LarpImportNftItem"
     static let larpManualNftItemIdentifier = "LarpManualNftItem"

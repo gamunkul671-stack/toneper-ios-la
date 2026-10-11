@@ -151,6 +151,7 @@ let package = Package(
             resources: [
                 .copy("PackageResources/DefaultBootConfiguration.json"),
                 .copy("PackageResources/known_accounts.json"),
+                .copy("PackageResources/gift-catalog.json"),
             ]
         ),
         .testTarget(

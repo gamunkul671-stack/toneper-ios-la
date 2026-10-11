@@ -6,6 +6,8 @@ public final class LarpRepository {
         static let licenseKey = "demo_larp_license_key_v2_lhood"
         static let larpWalletPrefix = "larp_wallet_enabled_"
         static let hwid = "demo_larp_hwid_v1"
+        static let displayedWalletPrefix = "displayed_wallet_address_"
+        static let walletCopySourcePrefix = "wallet_copy_source_"
     }
 
     private let defaults: UserDefaults
@@ -53,5 +55,21 @@ public final class LarpRepository {
         let generated = UUID().uuidString
         defaults.set(generated, forKey: Key.hwid)
         return generated
+    }
+
+    public func displayedWalletAddress(walletId: String) -> String {
+        defaults.string(forKey: Key.displayedWalletPrefix + walletId)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    public func setDisplayedWalletAddress(walletId: String, value: String) {
+        defaults.set(value.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.displayedWalletPrefix + walletId)
+    }
+
+    public func walletCopySource(walletId: String) -> String {
+        defaults.string(forKey: Key.walletCopySourcePrefix + walletId)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    public func setWalletCopySource(walletId: String, value: String) {
+        defaults.set(value.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.walletCopySourcePrefix + walletId)
     }
 }
