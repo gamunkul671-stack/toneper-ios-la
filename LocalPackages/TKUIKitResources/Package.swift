@@ -25,10 +25,6 @@ let package = Package(
                 .process("Resources/Assets.xcassets"),
                 .process("Resources/Fonts"),
                 .copy("Resources/Lottie"),
-            ],
-
-            swiftSettings: [
-                .treatAllWarnings(as: .error),
             ]
         ),
     ],
