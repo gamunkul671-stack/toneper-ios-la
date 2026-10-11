@@ -10,7 +10,7 @@ public final class AptabaseConfigurator {
 
     private init() {}
 
-    private func configure(sendStatsImmediately: Bool?) {
+    public func configure(sendStatsImmediately: Bool? = nil) {
         trackingOverride = sendStatsImmediately
         endpointState.active = InfoProvider.aptabaseEndpoint()
         observeLifecycle()
