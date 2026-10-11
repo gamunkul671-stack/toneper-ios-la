@@ -15,7 +15,9 @@ final class CountryPickerTopBarView: UIView {
 
     let titleLabel = UILabel()
     let button: TKButton = {
-        var configuration = TKButton.Configuration.iconHeaderButtonConfiguration()
+        var configuration = TKButton.Configuration.accentButtonConfiguration(
+            padding: UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+        )
         configuration.content = TKButton.Configuration.Content(icon: .TKUIKit.Icons.Size16.close)
         return TKButton(configuration: configuration)
     }()

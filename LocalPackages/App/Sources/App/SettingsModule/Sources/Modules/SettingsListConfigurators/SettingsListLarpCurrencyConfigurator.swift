@@ -7,7 +7,6 @@ final class SettingsListLarpCurrencyConfigurator: SettingsListConfigurator {
     var didUpdateState: ((SettingsListState) -> Void)?
 
     var title: String { "Demo token faucet" }
-    var isSelectable: Bool { false }
 
     private let options: [DemoLarpTokenOption]
 
@@ -20,22 +19,16 @@ final class SettingsListLarpCurrencyConfigurator: SettingsListConfigurator {
             SettingsListItemsSectionItem.listItem(
                 SettingsListItem(
                     id: "larp-token-\(option.faucetToken)",
-                    cellConfiguration: TKListItemCell.Configuration(
-                        listItemContentViewConfiguration: TKListItemContentView.Configuration(
-                            textContentViewConfiguration: TKListItemTextContentView.Configuration(
-                                titleViewConfiguration: TKListItemTitleView.Configuration(title: option.title)
-                            )
-                        )
-                    ),
+                    title: SettingsListItemTitle(option.title),
                     accessory: .chevron,
-                    onSelection: { [weak self] view in
+                    onTap: { [weak self] view in
                         self?.promptAmount(for: option, sourceView: view)
                     }
                 )
             )
         }
         return SettingsListState(sections: [
-            SettingsListSection.listItems(SettingsListItemsSection(items: items)),
+            .items(SettingsListItemsSection(items: items)),
         ])
     }
 

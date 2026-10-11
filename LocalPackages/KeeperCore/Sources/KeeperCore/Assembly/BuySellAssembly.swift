@@ -12,6 +12,10 @@ public final class BuySellAssembly {
         self.coreAssembly = coreAssembly
     }
 
+    public private(set) lazy var buySellProvider: BuySellProvider = BuySellProvider(
+        buySellMethodsService: buySellMethodsService()
+    )
+
     public func buySellMethodsService() -> BuySellMethodsService {
         BuySellMethodsServiceImplementation(
             api: tonkeeperApiAssembly.api,

@@ -31,7 +31,9 @@ final class CollectiblesNavigationBar: UIView {
                     )
                     configuration.content = TKButton.Configuration.Content(title: .plainString(text))
                 case let .icon(image):
-                    configuration = TKButton.Configuration.iconHeaderButtonConfiguration()
+                    configuration = TKButton.Configuration.accentButtonConfiguration(
+                        padding: UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
+                    )
                     configuration.content = TKButton.Configuration.Content(icon: image)
                 }
                 configuration.action = rightButtonItem.action

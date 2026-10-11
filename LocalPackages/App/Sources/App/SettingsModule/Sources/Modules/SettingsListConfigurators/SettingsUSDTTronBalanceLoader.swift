@@ -33,7 +33,7 @@ final class SettingsUSDTTronBalanceLoader {
         Task { [weak self] in
             guard let self else { return }
 
-            let hasPositiveBalance = (try? await tronBalanceService.loadBalance(address: address, includingTransferFees: true))
+            let hasPositiveBalance = (try? await tronBalanceService.loadBalance(address: address))
                 .map { !$0.amount.isZero }
             await applyLoadedBalance(hasPositiveBalance: hasPositiveBalance)
         }

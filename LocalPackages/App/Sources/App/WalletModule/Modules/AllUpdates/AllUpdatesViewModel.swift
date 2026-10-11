@@ -42,9 +42,10 @@ final class AllUpdatesViewModelImplementation: AllUpdatesViewModel, AllUpdatesMo
 
     // MARK: - Private
 
+    private var stories: [Story] = []
+
     private func updateSnapshot() {
-        let state = storiesStore.state
-        let items = state.stories.map { story in
+        let items = stories.map { story in
             AllUpdates.Item(
                 id: story.story_id,
                 story: story,

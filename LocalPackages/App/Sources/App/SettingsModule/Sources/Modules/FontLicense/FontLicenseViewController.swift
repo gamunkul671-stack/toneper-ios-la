@@ -58,7 +58,7 @@ final class FontLicenseViewController: GenericViewViewController<FontLicenseView
 
         customView.titleView.configure(
             model: TKUINavigationBarTitleView.Model(
-                title: TKLocales.Settings.Legal.Items.montserratFont.withTextStyle(
+                title: String.fontLicenseTitle.withTextStyle(
                     .h3,
                     color: .Text.primary
                 )
@@ -93,6 +93,8 @@ final class FontLicenseViewController: GenericViewViewController<FontLicenseView
 }
 
 private extension String {
+    static let fontLicenseTitle = "Montserrat"
+
     static var license: String {
         """
         Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)

@@ -27,6 +27,7 @@ struct PickMultichainAddressItem: Identifiable {
 
 enum PickMultichainAddressPresentation {
     static let contentVerticalPadding: CGFloat = 8
+    static let rowHeight: CGFloat = 72
 }
 
 @MainActor

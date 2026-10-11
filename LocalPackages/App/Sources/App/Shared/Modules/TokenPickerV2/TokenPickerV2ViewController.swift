@@ -166,6 +166,10 @@ private extension TokenPickerV2ViewController {
             return 0
         case .volume:
             return 1
+        case .priceDiffDesc:
+            return 2
+        case .priceDiffAsc:
+            return 3
         }
     }
 
@@ -344,13 +348,24 @@ extension TokenPickerV2ViewController: UITableViewDataSource {
             .init(index: indexPath.row, count: items.count)
         )
         hostingCell.setContent(id: item.id) {
-            TokenPickerV2RowView(
-                content: .content(item.row),
-                showsDivider: indexPath.row < items.count - 1,
-                action: { [weak viewModel] in
+            switch item.payload {
+            case let .asset(_, row):
+                TokenPickerV2RowView(
+                    content: .content(row),
+                    showsDivider: indexPath.row < items.count - 1,
+                    action: { [weak viewModel] in
+                        viewModel?.selectRow(item.id)
+                    }
+                )
+            case let .perp(market):
+                Button {
                     viewModel?.selectRow(item.id)
+                } label: {
+                    PerpsMarketRowView(market: market)
+                        .contentShape(Rectangle())
                 }
-            )
+                .buttonStyle(.plain)
+            }
         }
 
         return hostingCell

@@ -75,7 +75,7 @@ private extension MultichainSwapTransactionConfirmationCoordinator {
         let items = methods.map { method in
             NetworkFeePickerItem(
                 id: method,
-                leading: .assetAvatar(imageSource: confirmationInput.sendAsset.swapAvatarSource),
+                leading: .assetAvatar(imageSource: confirmationInput.userInput.sendAsset.swapAvatarSource),
                 text: .singleLine(title: method)
             )
         }
@@ -97,6 +97,7 @@ private extension MultichainSwapTransactionConfirmationCoordinator {
 
     func openPriceImpact() {
         let presentation = PriceImpactPresentation(
+            style: .warning,
             title: "Price impact is too high",
             subtitle: "Swap may be conducted at a rate that differs significantly from market prices.",
             description: "Please wait a little longer before conducting this exchange, or try changing the amount to be swapped.",

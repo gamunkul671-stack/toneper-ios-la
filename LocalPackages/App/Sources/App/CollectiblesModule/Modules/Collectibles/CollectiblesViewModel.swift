@@ -45,7 +45,7 @@ final class CollectiblesViewModelImplementation: CollectiblesViewModel, Collecti
             await walletNFTsStore.addObserver(self)
         }
 
-        backgroundUpdate.addStateObserver(self) { observer, wallet, _ in
+        backgroundUpdate.addEventObserver(self) { observer, wallet, _ in
             guard wallet == observer.wallet else { return }
             observer.updateLoadingState()
         }
@@ -79,12 +79,7 @@ final class CollectiblesViewModelImplementation: CollectiblesViewModel, Collecti
 private extension CollectiblesViewModelImplementation {
     @MainActor
     func updateLoadingState() {
-        let isBackgroudConnecting: Bool = {
-            switch backgroundUpdate.getState(wallet: wallet) {
-            case .connected: false
-            default: true
-            }
-        }()
+        let isBackgroudConnecting = backgroundUpdate.connectionState(walletID: wallet.id) != .connected
         let isLoading: Bool = {
             switch walletNFTsStore.state.value.loadingState {
             case .idle: false

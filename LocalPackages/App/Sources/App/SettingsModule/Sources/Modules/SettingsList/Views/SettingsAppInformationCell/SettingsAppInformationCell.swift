@@ -8,9 +8,9 @@ final class SettingsAppInformationCell: UICollectionViewCell {
     private let appNameLabel = UILabel()
     private let versionLabel = UILabel()
     private let diamondView = LottieAnimationView(
-        name: LottieResource.diamond.name,
-        bundle: LottieResource.diamond.bundle,
-        subdirectory: LottieResource.diamond.subdirectory
+        name: LottieResource.keeperLogo.name,
+        bundle: LottieResource.keeperLogo.bundle,
+        subdirectory: LottieResource.keeperLogo.subdirectory
     )
     private let stackView = UIStackView()
 

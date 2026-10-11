@@ -31,15 +31,6 @@ final class CollectiblesViewController: GenericViewViewController<CollectiblesVi
         viewModel.viewDidLoad()
     }
 
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        customView.navigationBar.layoutIfNeeded()
-
-        if !UIApplication.useSystemBarsAppearance {
-            collectiblesListViewController.topInset = customView.navigationBar.bounds.height
-        }
-    }
-
     func scrollToTop() {
         collectiblesListViewController.scrollToTop()
     }
@@ -57,7 +48,6 @@ private extension CollectiblesViewController {
             navBarItemOwner.navigationItem.title = TKLocales.Collectibles.title
         } else {
             customView.navigationBar.title = TKLocales.Collectibles.title
-            customView.navigationBar.scrollView = collectiblesListViewController.customView.collectionView
         }
     }
 
@@ -82,17 +72,6 @@ private extension CollectiblesViewController {
 
         collectiblesListViewController.view.snp.makeConstraints { make in
             make.edges.equalTo(customView.listContainerView)
-        }
-
-        collectiblesListViewController.didScroll = { [weak self] scrollView in
-            guard let self, !UIApplication.useSystemBarsAppearance else { return }
-            let refreshControlHeight: CGFloat = {
-                guard let refreshControl = scrollView.refreshControl else { return 0 }
-                return refreshControl.isRefreshing ? refreshControl.bounds.height : 0
-            }()
-            let offset = min(0, scrollView.contentOffset.y + scrollView.adjustedContentInset.top - refreshControlHeight)
-            let navigationBarOffset = min(offset, customView.navigationBar.bounds.height)
-            customView.navigationBar.transform = CGAffineTransform(translationX: 0, y: -navigationBarOffset)
         }
     }
 }

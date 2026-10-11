@@ -55,7 +55,7 @@ final class ReceiveTRC20PopupViewModelImplementation: ReceiveTRC20PopupViewModel
 
     private func prepareContent() {
         var enableButtonConfiguration = TKButton.Configuration.actionButtonConfiguration(category: .primary, size: .large)
-        enableButtonConfiguration.content = TKButton.Configuration.Content(title: .plainString(TKLocales.Receive.Trc20.Popup.Buttons.enable))
+        enableButtonConfiguration.content = TKButton.Configuration.Content(title: .plainString(String.enableTrc20Button))
         enableButtonConfiguration.action = { [weak self] in
             guard self?.enableTRC20Task == nil else { return }
             self?.enableTRC20Task = Task { [weak self] in
@@ -67,7 +67,7 @@ final class ReceiveTRC20PopupViewModelImplementation: ReceiveTRC20PopupViewModel
         }
 
         var laterButtonConfiguration = TKButton.Configuration.actionButtonConfiguration(category: .secondary, size: .large)
-        laterButtonConfiguration.content = TKButton.Configuration.Content(title: .plainString(TKLocales.Receive.Trc20.Popup.Buttons.later))
+        laterButtonConfiguration.content = TKButton.Configuration.Content(title: .plainString(String.laterButton))
         laterButtonConfiguration.action = { [weak self] in
             self?.didFinish?()
         }
@@ -85,8 +85,8 @@ final class ReceiveTRC20PopupViewModelImplementation: ReceiveTRC20PopupViewModel
                     bottomSpace: 20
                 ),
                 TKPopUp.Component.TitleCaption(
-                    title: TKLocales.Receive.Trc20.Popup.title,
-                    caption: TKLocales.Receive.Trc20.Popup.caption,
+                    title: String.trc20PopupTitle,
+                    caption: String.trc20PopupCaption,
                     bottomSpace: 0
                 ),
                 TKPopUp.Component.ButtonGroupComponent(
@@ -104,4 +104,11 @@ final class ReceiveTRC20PopupViewModelImplementation: ReceiveTRC20PopupViewModel
 
         didUpdateConfiguration?(configuration)
     }
+}
+
+private extension String {
+    static let trc20PopupTitle = "Enable USD₮ TRC20"
+    static let trc20PopupCaption = "Turn on TRC20 to receive USD₮ on TRON in this wallet."
+    static let enableTrc20Button = "Enable"
+    static let laterButton = "Later"
 }

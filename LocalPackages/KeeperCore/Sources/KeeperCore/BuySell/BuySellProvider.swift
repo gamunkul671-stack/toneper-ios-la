@@ -31,7 +31,7 @@ public final class BuySellProvider {
 
     private let buySellMethodsService: BuySellMethodsService
 
-    init(buySellMethodsService: BuySellMethodsService) {
+    public init(buySellMethodsService: BuySellMethodsService) {
         self.buySellMethodsService = buySellMethodsService
     }
 

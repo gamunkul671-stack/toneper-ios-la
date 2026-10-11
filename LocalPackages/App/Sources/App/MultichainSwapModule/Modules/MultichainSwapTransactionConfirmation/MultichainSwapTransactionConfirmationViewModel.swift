@@ -23,14 +23,15 @@ struct MultichainSwapTransactionConfirmationDisplay {
         from input: MultichainSwapConfirmationInput,
         rateLine: String
     ) -> MultichainSwapTransactionConfirmationDisplay {
-        let sendLineRaw = input.sendAsset.swapAmountLine(amount: input.sendAmount)
-        let receiveLineRaw = input.receiveAsset.swapAmountLine(amount: input.receiveAmount)
+        let userInput = input.userInput
+        let sendLineRaw = userInput.sendAsset.swapAmountLine(amount: userInput.sendAmount)
+        let receiveLineRaw = userInput.receiveAsset.swapAmountLine(amount: userInput.receiveAmount)
         let trimmedRate = rateLine.trimmingCharacters(in: .whitespacesAndNewlines)
         return MultichainSwapTransactionConfirmationDisplay(
             sendLine: sendLineRaw,
             receiveLine: receiveLineRaw,
-            sendTokenAvatarSource: input.sendAsset.swapAvatarSource,
-            receiveTokenAvatarSource: input.receiveAsset.swapAvatarSource,
+            sendTokenAvatarSource: userInput.sendAsset.swapAvatarSource,
+            receiveTokenAvatarSource: userInput.receiveAsset.swapAvatarSource,
             rateLine: trimmedRate.isEmpty ? "1 TON ≈ 0.00003912 BTC" : trimmedRate,
             slippageLine: "1%",
             priceImpactTitle: "Price impact",
@@ -71,8 +72,8 @@ final class MultichainSwapTransactionConfirmationViewModel: ObservableObject {
             from: confirmationInput,
             rateLine: rateText
         )
-        self.sendAsset = confirmationInput.sendAsset
-        self.receiveAsset = confirmationInput.receiveAsset
+        self.sendAsset = confirmationInput.userInput.sendAsset
+        self.receiveAsset = confirmationInput.userInput.receiveAsset
         self.onBack = onBack
         self.onClose = onClose
         self.onSwipeConfirm = onSwipeConfirm

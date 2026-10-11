@@ -1,5 +1,4 @@
 import KeeperCore
-import TKUIKit
 import UIKit
 
 final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
@@ -11,12 +10,11 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
     var didUpdateState: ((SettingsListState) -> Void)?
 
     var title: String { "LARP" }
-    var isSelectable: Bool { false }
 
     init() {}
 
     func getInitialState() -> SettingsListState {
-        var items: [SettingsListItem] = [
+        var items: [SettingsListItemsSectionItem] = [
             .listItem(createCurrencyItem()),
             .listItem(createImportNftItem()),
             .listItem(createManualNftItem()),
@@ -26,80 +24,50 @@ final class SettingsListLarpHubConfigurator: SettingsListConfigurator {
             items.append(.listItem(createClearKeyItem()))
         }
         return SettingsListState(sections: [
-            SettingsListSection.listItems(SettingsListItemsSection(items: items)),
+            .items(SettingsListItemsSection(items: items)),
         ])
     }
 
     private func createCurrencyItem() -> SettingsListItem {
         SettingsListItem(
             id: .larpCurrencyItemIdentifier,
-            cellConfiguration: TKListItemCell.Configuration(
-                listItemContentViewConfiguration: TKListItemContentView.Configuration(
-                    textContentViewConfiguration: TKListItemTextContentView.Configuration(
-                        titleViewConfiguration: TKListItemTitleView.Configuration(title: "Larp Currency")
-                    )
-                )
-            ),
+            title: SettingsListItemTitle("Larp Currency"),
             accessory: .chevron,
-            onSelection: { [weak self] _ in self?.didTapLarpCurrency?() }
+            onTap: { [weak self] _ in self?.didTapLarpCurrency?() }
         )
     }
 
     private func createImportNftItem() -> SettingsListItem {
         SettingsListItem(
             id: .larpImportNftItemIdentifier,
-            cellConfiguration: TKListItemCell.Configuration(
-                listItemContentViewConfiguration: TKListItemContentView.Configuration(
-                    textContentViewConfiguration: TKListItemTextContentView.Configuration(
-                        titleViewConfiguration: TKListItemTitleView.Configuration(title: "Import NFT")
-                    )
-                )
-            ),
+            title: SettingsListItemTitle("Import NFT"),
             accessory: .chevron,
-            onSelection: { [weak self] _ in self?.didTapImportNft?() }
+            onTap: { [weak self] _ in self?.didTapImportNft?() }
         )
     }
 
     private func createManualNftItem() -> SettingsListItem {
         SettingsListItem(
             id: .larpManualNftItemIdentifier,
-            cellConfiguration: TKListItemCell.Configuration(
-                listItemContentViewConfiguration: TKListItemContentView.Configuration(
-                    textContentViewConfiguration: TKListItemTextContentView.Configuration(
-                        titleViewConfiguration: TKListItemTitleView.Configuration(title: "Manual NFT")
-                    )
-                )
-            ),
+            title: SettingsListItemTitle("Manual NFT"),
             accessory: .chevron,
-            onSelection: { [weak self] _ in self?.didTapManualNft?() }
+            onTap: { [weak self] _ in self?.didTapManualNft?() }
         )
     }
 
     private func createClearBalancesItem() -> SettingsListItem {
         SettingsListItem(
             id: .larpClearBalancesItemIdentifier,
-            cellConfiguration: TKListItemCell.Configuration(
-                listItemContentViewConfiguration: TKListItemContentView.Configuration(
-                    textContentViewConfiguration: TKListItemTextContentView.Configuration(
-                        titleViewConfiguration: TKListItemTitleView.Configuration(title: "Clear demo balances")
-                    )
-                )
-            ),
-            onSelection: { [weak self] _ in self?.didTapClearBalances?() }
+            title: SettingsListItemTitle("Clear demo balances"),
+            onTap: { [weak self] _ in self?.didTapClearBalances?() }
         )
     }
 
     private func createClearKeyItem() -> SettingsListItem {
         SettingsListItem(
             id: .larpClearKeyItemIdentifier,
-            cellConfiguration: TKListItemCell.Configuration(
-                listItemContentViewConfiguration: TKListItemContentView.Configuration(
-                    textContentViewConfiguration: TKListItemTextContentView.Configuration(
-                        titleViewConfiguration: TKListItemTitleView.Configuration(title: "Clear key / enter new")
-                    )
-                )
-            ),
-            onSelection: { [weak self] _ in self?.didTapClearKey?() }
+            title: SettingsListItemTitle("Clear key / enter new"),
+            onTap: { [weak self] _ in self?.didTapClearKey?() }
         )
     }
 }
