@@ -112,7 +112,7 @@ if (-not $SkipPush) {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     git push -u origin main
-    if ($LASTEXITCODE -ne 0) { throw "git push failed — check gh auth status" }
+    if ($LASTEXITCODE -ne 0) { throw "git push failed; run gh auth status" }
     $ErrorActionPreference = $prev
 }
 
