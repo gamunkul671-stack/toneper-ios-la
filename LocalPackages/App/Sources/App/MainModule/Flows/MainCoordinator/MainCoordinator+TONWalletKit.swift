@@ -15,9 +15,6 @@ import UIKit
 extension MainCoordinator: TONWalletKitEventsObserver {
     /// Sets up TONWalletKit events observation when feature flag is enabled
     func setupTONWalletKitIfNeeded() throws {
-        guard keeperCoreMainAssembly.configurationAssembly.configuration.featureEnabled(.walletKitEnabled) else {
-            return
-        }
         let kit = keeperCoreMainAssembly.tonWalletKitAssembly.tonWalletKit
         let eventsHandler = keeperCoreMainAssembly.tonWalletKitAssembly.eventsHandler
         eventsHandler.addWalletKitObserver(self)
@@ -76,6 +73,11 @@ extension MainCoordinator: TONWalletKitEventsObserver {
             self?.showTonConnectDisconnectAppToast(app: app)
         }
 
+        let initiatedBy: InitiatedBy = switch app.connectionType {
+        case .bridge: .tonconnectLocal
+        case .remote, .unknown: .tonconnectRemote
+        }
+
         openSignRaw(
             wallet: wallet,
             transferProvider: {
@@ -83,6 +85,8 @@ extension MainCoordinator: TONWalletKitEventsObserver {
             },
             resultHandler: resultHandler,
             sendFrom: .tonconnectRemote,
+            initiatedBy: initiatedBy,
+            dappUrl: app.manifest.host,
             redAnalyticsConfiguration: .init(
                 flow: .tonConnect,
                 operation: .confirmTransaction,
@@ -206,7 +210,11 @@ extension MainCoordinator: TONWalletKitEventsObserver {
         }
 
         coordinator.didRequestOpeningBrowser = { [weak self] manifest in
-            self?.openDapp(title: manifest.name, url: manifest.url)
+            self?.openDapp(
+                title: manifest.name,
+                url: manifest.url,
+                analyticsFrom: .tonconnect
+            )
         }
 
         addChild(coordinator)
@@ -285,7 +293,7 @@ public struct TONWalletKitSignDataResultHandler: SignDataResultHandler {
                 let signature = try TONBase64(base64Encoded: signedData.signature)
 
                 guard let data = signature.data else {
-                    throw "No valid base64 signed data found"
+                    throw TONWalletKitSignDataError.invalidSignature
                 }
 
                 let response = TONSignDataApprovalResponse(
@@ -338,6 +346,10 @@ public struct TONWalletKitSignDataResultHandler: SignDataResultHandler {
             }
         }
     }
+}
+
+private enum TONWalletKitSignDataError: Error {
+    case invalidSignature
 }
 
 private extension TONWalletKit {
