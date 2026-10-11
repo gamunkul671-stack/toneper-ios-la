@@ -9,6 +9,7 @@ import App
 import TKCoordinator
 import TKCore
 import TKFeatureFlags
+import TKFeatureFlagsFirebase
 import TKUIKit
 import UIKit
 

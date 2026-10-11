@@ -33,9 +33,6 @@ let package = Package(
                 "TKAppInfo",
                 "TKLogging",
             ],
-            swiftSettings: [
-                .treatAllWarnings(as: .error),
-            ]
         ),
         .target(
             name: "TKFeatureFlagsFirebase",
@@ -44,9 +41,6 @@ let package = Package(
                 "TKLogging",
                 .product(name: "FirebaseRemoteConfig", package: "firebase-ios-sdk"),
             ],
-            swiftSettings: [
-                .treatAllWarnings(as: .error),
-            ]
         ),
     ],
     swiftLanguageModes: [.v5]

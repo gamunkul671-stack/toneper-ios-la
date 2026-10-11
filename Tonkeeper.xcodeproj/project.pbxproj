@@ -67,6 +67,7 @@
 		84E5E8452F824E5300A1269B /* KeeperCore in Frameworks */ = {isa = PBXBuildFile; productRef = 84E5E8442F824E5300A1269B /* KeeperCore */; };
 		84E5E8472F824E5E00A1269B /* KeeperCore in Frameworks */ = {isa = PBXBuildFile; productRef = 84E5E8462F824E5E00A1269B /* KeeperCore */; };
 		C365E2742BDA695D006D33B9 /* App in Frameworks */ = {isa = PBXBuildFile; productRef = C365E2732BDA695D006D33B9 /* App */; };
+		84AED7022FDD920000AC3EC6 /* TKFeatureFlagsFirebase in Frameworks */ = {isa = PBXBuildFile; productRef = 84AED7012FDD920000AC3EC6 /* TKFeatureFlagsFirebase */; };
 		C3CC74422BE11EC6006022FE /* TKCoordinator in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74412BE11EC6006022FE /* TKCoordinator */; };
 		C3CC74442BE11F08006022FE /* TKUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74432BE11F08006022FE /* TKUIKit */; };
 		C3CC74452BE11F08006022FE /* TKUIKit in Embed Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74432BE11F08006022FE /* TKUIKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
@@ -259,6 +260,7 @@
 				C3CC74442BE11F08006022FE /* TKUIKit in Frameworks */,
 				84C1EEBF2F3E013400B6D05F /* TKLogging in Frameworks */,
 				C365E2742BDA695D006D33B9 /* App in Frameworks */,
+				84AED7022FDD920000AC3EC6 /* TKFeatureFlagsFirebase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -557,6 +559,7 @@
 				7D0CAB0D2CDADDAF00F1E17B /* TKKeychain */,
 				84C1EEBE2F3E013400B6D05F /* TKLogging */,
 				847B62DF2F82499D006F7706 /* KeeperCore */,
+				84AED7012FDD920000AC3EC6 /* TKFeatureFlagsFirebase */,
 			);
 			productName = Tonkeeper;
 			productReference = 7DB8FB622A1BCC92005B4B11 /* Tonkeeper.app */;
@@ -2098,6 +2101,10 @@
 		84C1EEC22F3E016D00B6D05F /* TKLogging */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TKLogging;
+		};
+		84AED7012FDD920000AC3EC6 /* TKFeatureFlagsFirebase */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TKFeatureFlagsFirebase;
 		};
 		84E5E8442F824E5300A1269B /* KeeperCore */ = {
 			isa = XCSwiftPackageProductDependency;
