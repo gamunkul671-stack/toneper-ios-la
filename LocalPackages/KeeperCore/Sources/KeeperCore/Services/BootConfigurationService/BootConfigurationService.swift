@@ -18,11 +18,11 @@ final class BootConfigurationServiceImplementation: BootConfigurationService {
     }
 
     func getConfiguration() throws -> BootConfigurations {
-        try repository.configuration
+        try repository.configuration.applyingDemoChainIfNeeded()
     }
 
     func loadConfiguration() async throws -> BootConfigurations {
-        let configuration = try await api.loadConfigurations()
+        let configuration = try await api.loadConfigurations().applyingDemoChainIfNeeded()
         try? repository.saveConfiguration(configuration)
         return configuration
     }

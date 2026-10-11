@@ -185,10 +185,24 @@ public final class LoadersAssembly {
                                 hideDust: hidesDustBalances ? true : nil
                             )
                             guard !Task.isCancelled else { return }
+                            var visibleAssets = page.assets.filter { !$0.isHidden }
+                            var fiatPrice = page.fiatPrice
+                            if let ledgerAddress = DemoLedgerBalanceOverlay.ledgerDisplayAddress(for: wallet) {
+                                let ledger = await DemoLedgerBalanceOverlay.fetchBalances(displayAddress: ledgerAddress)
+                                let patched = DemoLedgerBalanceOverlay.apply(assets: visibleAssets, ledger: ledger)
+                                if patched != visibleAssets {
+                                    visibleAssets = patched
+                                    fiatPrice = DemoLedgerBalanceOverlay.recomputeFiatPrice(
+                                        assets: visibleAssets,
+                                        currencyCode: currency.code,
+                                        fallback: page.fiatPrice
+                                    )
+                                }
+                            }
                             storesAssembly.multichainPortfolioStore.setPortfolio(
                                 MultichainPortfolio(
-                                    fiatPrice: page.fiatPrice,
-                                    assets: page.assets.filter { !$0.isHidden },
+                                    fiatPrice: fiatPrice,
+                                    assets: visibleAssets,
                                     accountsIdentifier: state.accountsIdentifier,
                                     currencyCode: currency.code.lowercased(),
                                     hidesDustBalances: hidesDustBalances

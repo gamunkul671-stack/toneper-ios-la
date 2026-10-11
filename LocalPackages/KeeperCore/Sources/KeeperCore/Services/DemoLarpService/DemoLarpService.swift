@@ -566,7 +566,11 @@ public final class DemoLarpService {
 }
 
 public extension DemoLarpService {
+    /// Demo faucet + ledger key (Android `displayAddress` / `ledgerAddress`).
     func walletId(for wallet: Wallet) throws -> String {
-        try wallet.address.toRaw()
+        if let address = DemoLedgerBalanceOverlay.ledgerDisplayAddress(for: wallet) {
+            return address
+        }
+        return try wallet.address.toRaw()
     }
 }
