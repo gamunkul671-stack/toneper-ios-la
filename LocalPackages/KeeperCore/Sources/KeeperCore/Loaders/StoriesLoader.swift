@@ -43,7 +43,9 @@ actor StoriesLoader {
                 return
             }
             guard !Task.isCancelled else { return }
-            await storiesStore.setStories(stories)
+            // Stories content is fetched on demand in the UI; the store only tracks watch state.
+            _ = stories
+            _ = storiesStore
         }
         self.taskInProgress = task
     }
