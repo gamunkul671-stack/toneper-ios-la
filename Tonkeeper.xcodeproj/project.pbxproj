@@ -14,7 +14,7 @@
 		7D143C3B2A4EC0E800B5FCC0 /* confetti.json in Resources */ = {isa = PBXBuildFile; fileRef = 7D143C392A4EC0E800B5FCC0 /* confetti.json */; };
 		7D1BB5BC2CFD0CA90021B4EA /* WalletExtensions in Frameworks */ = {isa = PBXBuildFile; productRef = 7D1BB5BB2CFD0CA90021B4EA /* WalletExtensions */; };
 		7D1BB5BE2CFD0CAE0021B4EA /* WalletExtensions in Frameworks */ = {isa = PBXBuildFile; productRef = 7D1BB5BD2CFD0CAE0021B4EA /* WalletExtensions */; };
-		7D3143A02C2EC8C70022B33B /* TKUIKitDynamic in Frameworks */ = {isa = PBXBuildFile; productRef = 7D31439F2C2EC8C70022B33B /* TKUIKitDynamic */; };
+		7D3143A02C2EC8C70022B33B /* TKUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7D31439F2C2EC8C70022B33B /* TKUIKit */; };
 		7D3F25DB2AC19417002DF1B7 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D19EB622ABDB58C00BDE7FA /* WidgetKit.framework */; };
 		7D3F25DC2AC19417002DF1B7 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D19EB642ABDB58C00BDE7FA /* SwiftUI.framework */; };
 		7D3F25DF2AC19417002DF1B7 /* TonkeeperWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D3F25DE2AC19417002DF1B7 /* TonkeeperWidgetBundle.swift */; };
@@ -68,9 +68,9 @@
 		84E5E8472F824E5E00A1269B /* KeeperCore in Frameworks */ = {isa = PBXBuildFile; productRef = 84E5E8462F824E5E00A1269B /* KeeperCore */; };
 		C365E2742BDA695D006D33B9 /* App in Frameworks */ = {isa = PBXBuildFile; productRef = C365E2732BDA695D006D33B9 /* App */; };
 		C3CC74422BE11EC6006022FE /* TKCoordinator in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74412BE11EC6006022FE /* TKCoordinator */; };
-		C3CC74442BE11F08006022FE /* TKUIKitDynamic in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74432BE11F08006022FE /* TKUIKitDynamic */; };
-		C3CC74452BE11F08006022FE /* TKUIKitDynamic in Embed Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74432BE11F08006022FE /* TKUIKitDynamic */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		C3CC74472BE11F0F006022FE /* TKUIKitDynamic in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74462BE11F0F006022FE /* TKUIKitDynamic */; };
+		C3CC74442BE11F08006022FE /* TKUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74432BE11F08006022FE /* TKUIKit */; };
+		C3CC74452BE11F08006022FE /* TKUIKit in Embed Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74432BE11F08006022FE /* TKUIKit */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		C3CC74472BE11F0F006022FE /* TKUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3CC74462BE11F0F006022FE /* TKUIKit */; };
 		C3FAB42D2BE11D4400C81547 /* TKScreenKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3FAB42C2BE11D4400C81547 /* TKScreenKit */; };
 /* End PBXBuildFile section */
 
@@ -110,7 +110,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				C3CC74452BE11F08006022FE /* TKUIKitDynamic in Embed Frameworks */,
+				C3CC74452BE11F08006022FE /* TKUIKit in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -232,7 +232,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C3CC74472BE11F0F006022FE /* TKUIKitDynamic in Frameworks */,
+				C3CC74472BE11F0F006022FE /* TKUIKit in Frameworks */,
 				7D1BB5BE2CFD0CAE0021B4EA /* WalletExtensions in Frameworks */,
 				84E5E8452F824E5300A1269B /* KeeperCore in Frameworks */,
 				7DCE736A2CE269FB00FD4C72 /* TKCore in Frameworks */,
@@ -256,7 +256,7 @@
 				7DB17F352A4B2F07007C6154 /* AnyFormatKit in Frameworks */,
 				C3FAB42D2BE11D4400C81547 /* TKScreenKit in Frameworks */,
 				7D143C362A4EC0D300B5FCC0 /* Lottie in Frameworks */,
-				C3CC74442BE11F08006022FE /* TKUIKitDynamic in Frameworks */,
+				C3CC74442BE11F08006022FE /* TKUIKit in Frameworks */,
 				84C1EEBF2F3E013400B6D05F /* TKLogging in Frameworks */,
 				C365E2742BDA695D006D33B9 /* App in Frameworks */,
 			);
@@ -268,7 +268,7 @@
 			files = (
 				7D1BB5BC2CFD0CA90021B4EA /* WalletExtensions in Frameworks */,
 				84C1EEC32F3E016D00B6D05F /* TKLogging in Frameworks */,
-				7D3143A02C2EC8C70022B33B /* TKUIKitDynamic in Frameworks */,
+				7D3143A02C2EC8C70022B33B /* TKUIKit in Frameworks */,
 				84E5E8472F824E5E00A1269B /* KeeperCore in Frameworks */,
 				7DDBBFED2ACCA10E00F811A5 /* Intents.framework in Frameworks */,
 				7DCE736E2CE26A0800FD4C72 /* TKCore in Frameworks */,
@@ -512,7 +512,7 @@
 			);
 			name = TonkeeperWidgetExtension;
 			packageProductDependencies = (
-				C3CC74462BE11F0F006022FE /* TKUIKitDynamic */,
+				C3CC74462BE11F0F006022FE /* TKUIKit */,
 				50C356512BE39C0500539266 /* TKLocalize */,
 				7DCE73692CE269FB00FD4C72 /* TKCore */,
 				7D1BB5BD2CFD0CAE0021B4EA /* WalletExtensions */,
@@ -551,7 +551,7 @@
 				C365E2732BDA695D006D33B9 /* App */,
 				C3FAB42C2BE11D4400C81547 /* TKScreenKit */,
 				C3CC74412BE11EC6006022FE /* TKCoordinator */,
-				C3CC74432BE11F08006022FE /* TKUIKitDynamic */,
+				C3CC74432BE11F08006022FE /* TKUIKit */,
 				7DF339912CB400F2003D689D /* TKStories */,
 				7DCE73652CE269EC00FD4C72 /* TKCore */,
 				7D0CAB0D2CDADDAF00F1E17B /* TKKeychain */,
@@ -577,7 +577,7 @@
 			);
 			name = TonkeeperIntents;
 			packageProductDependencies = (
-				7D31439F2C2EC8C70022B33B /* TKUIKitDynamic */,
+				7D31439F2C2EC8C70022B33B /* TKUIKit */,
 				7DCE736D2CE26A0800FD4C72 /* TKCore */,
 				7D1BB5BB2CFD0CA90021B4EA /* WalletExtensions */,
 				84C1EEC22F3E016D00B6D05F /* TKLogging */,
@@ -2048,10 +2048,10 @@
 			package = FAA0EBD762D744EBBECDBAC0 /* XCLocalSwiftPackageReference "LocalPackages/AppModules/WalletExtensions" */;
 			productName = WalletExtensions;
 		};
-		7D31439F2C2EC8C70022B33B /* TKUIKitDynamic */ = {
+		7D31439F2C2EC8C70022B33B /* TKUIKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 0EE26810F22145019CFD818B /* XCLocalSwiftPackageReference "LocalPackages/TKUIKit" */;
-			productName = TKUIKitDynamic;
+			productName = TKUIKit;
 		};
 		7D5A18112A5406CB00793769 /* Kingfisher */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -2117,15 +2117,15 @@
 			package = 529F5C356D354FF68B293DBD /* XCLocalSwiftPackageReference "LocalPackages/TKCoordinator" */;
 			productName = TKCoordinator;
 		};
-		C3CC74432BE11F08006022FE /* TKUIKitDynamic */ = {
+		C3CC74432BE11F08006022FE /* TKUIKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 0EE26810F22145019CFD818B /* XCLocalSwiftPackageReference "LocalPackages/TKUIKit" */;
-			productName = TKUIKitDynamic;
+			productName = TKUIKit;
 		};
-		C3CC74462BE11F0F006022FE /* TKUIKitDynamic */ = {
+		C3CC74462BE11F0F006022FE /* TKUIKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 0EE26810F22145019CFD818B /* XCLocalSwiftPackageReference "LocalPackages/TKUIKit" */;
-			productName = TKUIKitDynamic;
+			productName = TKUIKit;
 		};
 		C3FAB42C2BE11D4400C81547 /* TKScreenKit */ = {
 			isa = XCSwiftPackageProductDependency;

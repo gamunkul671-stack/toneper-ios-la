@@ -19,7 +19,7 @@ let package = Package(
         .target(
             name: "DisconnectDappToast",
             dependencies: [
-                .product(name: "TKUIKitDynamic", package: "TKUIKit"),
+                .product(name: "TKUIKit", package: "TKUIKit"),
                 .product(name: "TKLogging", package: "TKLogging"),
             ],
             swiftSettings: [

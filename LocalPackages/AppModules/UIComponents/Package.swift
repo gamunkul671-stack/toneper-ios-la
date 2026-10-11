@@ -18,7 +18,7 @@ let package = Package(
         .target(
             name: "UIComponents",
             dependencies: [
-                .product(name: "TKUIKitDynamic", package: "TKUIKit"),
+                .product(name: "TKUIKit", package: "TKUIKit"),
             ],
 
             swiftSettings: [
