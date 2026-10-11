@@ -1,4 +1,4 @@
-# GitHub CLI: login as nomigren07-blip, push Tonkeeper LARP iOS, trigger IPA build.
+# GitHub CLI: login as vvc09223-hub, push Tonkeeper LARP iOS, trigger IPA build.
 #
 #   cd C:\Users\twink\Desktop\ios-main
 #   .\scripts\ci\gh_push_and_build.ps1
@@ -15,7 +15,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $RepoRoot
 
-$RepoOwner = "nomigren07-blip"
+$RepoOwner = "vvc09223-hub"
 $RepoName = "larp-keeper"
 $FullRepo = "$RepoOwner/$RepoName"
 $WorkflowName = "iOS build"
