@@ -476,6 +476,17 @@ public struct TronUSDTAPI {
         )
     }
 
+    public func hasTransactions(address: Address) async throws -> Bool {
+        let events = try await loadTronEvents(
+            events: [],
+            address: address,
+            limit: 1,
+            startTimestamp: nil,
+            finishTimestamp: nil
+        )
+        return !events.isEmpty
+    }
+
     public func loadTronEvents(
         events: [TronTransaction],
         address: Address,

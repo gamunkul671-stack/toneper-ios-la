@@ -3,55 +3,6 @@ import TKLocalize
 import TKUIKit
 import UIKit
 
-enum TokenizedAssetInfoKind {
-    case stock
-    case etf
-
-    var badgeTitle: String {
-        switch self {
-        case .stock:
-            return TKLocales.Trade.AssetDetails.Tokenized.Stock.badge
-        case .etf:
-            return TKLocales.Trade.AssetDetails.Tokenized.Etf.badge
-        }
-    }
-
-    fileprivate var title: String {
-        switch self {
-        case .stock:
-            return TKLocales.Trade.AssetDetails.Tokenized.Stock.title
-        case .etf:
-            return TKLocales.Trade.AssetDetails.Tokenized.Etf.title
-        }
-    }
-
-    fileprivate var caption: String {
-        switch self {
-        case .stock:
-            return TKLocales.Trade.AssetDetails.Tokenized.Stock.caption
-        case .etf:
-            return TKLocales.Trade.AssetDetails.Tokenized.Etf.caption
-        }
-    }
-
-    fileprivate var bullets: [String] {
-        switch self {
-        case .stock:
-            return [
-                TKLocales.Trade.AssetDetails.Tokenized.Stock.pointOne,
-                TKLocales.Trade.AssetDetails.Tokenized.Stock.pointTwo,
-                TKLocales.Trade.AssetDetails.Tokenized.Stock.pointThree,
-            ]
-        case .etf:
-            return [
-                TKLocales.Trade.AssetDetails.Tokenized.Etf.pointOne,
-                TKLocales.Trade.AssetDetails.Tokenized.Etf.pointTwo,
-                TKLocales.Trade.AssetDetails.Tokenized.Etf.pointThree,
-            ]
-        }
-    }
-}
-
 enum AssetInfoPopupPresenter {
     static func presentTokenized(
         kind: TokenizedAssetInfoKind,

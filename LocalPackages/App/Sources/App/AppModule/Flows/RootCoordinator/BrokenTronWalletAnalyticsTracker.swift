@@ -243,19 +243,11 @@ extension BrokenTronWalletAnalyticsCounter {
         legacyAddress: TronSwift.Address,
         fixedAddress: TronSwift.Address
     ) {
-        let legacyKeyPair = try TonTron.derivedKeyPair(
+        let keyPair = try TonTron.derivedKeyPair(
             tonMnemonic: mnemonicWords,
-            index: 0,
-            useBip39DerivationForBip39Mnemonics: false
+            index: 0
         )
-        let fixedKeyPair = try TonTron.derivedKeyPair(
-            tonMnemonic: mnemonicWords,
-            index: 0,
-            useBip39DerivationForBip39Mnemonics: true
-        )
-        return try (
-            legacyAddress: Address(publicKey: legacyKeyPair.publicKey),
-            fixedAddress: Address(publicKey: fixedKeyPair.publicKey)
-        )
+        let address = try Address(publicKey: keyPair.publicKey)
+        return (legacyAddress: address, fixedAddress: address)
     }
 }

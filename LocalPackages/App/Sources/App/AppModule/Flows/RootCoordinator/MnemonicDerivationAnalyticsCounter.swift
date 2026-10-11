@@ -364,7 +364,7 @@ extension MnemonicDerivationAnalyticsCounter {
         revision: WalletContractVersion,
         network: Network
     ) throws -> Address {
-        let networkRawValue = network.walletNetworkGlobalId
+        let networkRawValue = network.rawValue
 
         let contract: WalletContract
         switch revision {

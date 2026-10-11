@@ -14,7 +14,7 @@ enum TokenizedAssetInfoKind {
         }
     }
 
-    private var title: String {
+    var title: String {
         switch self {
         case .stock:
             TKLocales.Trade.AssetDetails.Tokenized.Stock.title
@@ -23,7 +23,7 @@ enum TokenizedAssetInfoKind {
         }
     }
 
-    private var caption: String {
+    var caption: String {
         switch self {
         case .stock:
             TKLocales.Trade.AssetDetails.Tokenized.Stock.caption
@@ -32,7 +32,7 @@ enum TokenizedAssetInfoKind {
         }
     }
 
-    private var bullets: [String] {
+    var bullets: [String] {
         switch self {
         case .stock:
             [
