@@ -104,7 +104,15 @@ $repoOk = ($LASTEXITCODE -eq 0)
 $ErrorActionPreference = $prev
 if (-not $repoOk) {
     Write-Host "Creating private repo $FullRepo ..."
-    Invoke-Gh repo create $FullRepo --private --source=. --remote=origin
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    gh repo create $FullRepo --private --source=. --remote=origin 2>&1 | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        gh repo create $FullRepo --private 2>&1 | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Could not create repo $FullRepo" }
+    }
+    $ErrorActionPreference = $prev
+    git remote set-url origin "https://github.com/$FullRepo.git"
 }
 
 if (-not $SkipPush) {
