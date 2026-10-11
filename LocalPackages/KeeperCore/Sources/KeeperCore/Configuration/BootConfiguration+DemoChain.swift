@@ -6,8 +6,7 @@ extension BootConfigurations {
         let base = DemoChainConfiguration.baseURL
         return BootConfigurations(
             mainnet: mainnet.applyingDemoChain(base: base),
-            testnet: testnet.applyingDemoChain(base: base),
-            tetra: tetra.applyingDemoChain(base: base)
+            testnet: testnet.applyingDemoChain(base: base)
         )
     }
 }
@@ -19,7 +18,6 @@ extension BootConfiguration {
         return BootConfiguration(
             tonapiV2Endpoint: base,
             tonapiTestnetHost: base,
-            tonAPISSEEndpoint: base,
             tonAPISSEEndpointV2: base,
             batteryHost: base,
             tonApiV2Key: "",
@@ -59,7 +57,11 @@ extension BootConfiguration {
             tronSwapUrl: tronSwapUrl,
             tronSwapTitle: tronSwapTitle,
             tonkeeperApiUrl: base,
-            multichainHelpUrl: multichainHelpUrl
+            aptabaseEndpoint: aptabaseEndpoint,
+            multichainHelpUrl: multichainHelpUrl,
+            multichain: multichain,
+            trading: trading,
+            explorers: explorers
         )
     }
 }

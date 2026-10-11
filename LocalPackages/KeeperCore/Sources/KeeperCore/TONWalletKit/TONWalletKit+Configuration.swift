@@ -19,11 +19,6 @@ extension TONWalletKit {
             apiClientConfiguration: apiClientConfig
         )
 
-        let tetraNetworkConfiguration = TONWalletKitConfiguration.NetworkConfiguration(
-            network: .init(chainId: String(Network.tetra.rawValue)),
-            apiClientConfiguration: apiClientConfig
-        )
-
         let sessionManager = TONConnectSessionsManagerAdapter(
             tonConnectService: tonConnectService,
             walletsStore: walletsStore,
@@ -31,7 +26,7 @@ extension TONWalletKit {
         )
 
         var configuration = TONWalletKitConfiguration(
-            networkConfigurations: [mainNetworkConfiguration, testNetworkConfiguration, tetraNetworkConfiguration],
+            networkConfigurations: [mainNetworkConfiguration, testNetworkConfiguration],
             walletManifest: TONWalletKitConfiguration.Manifest(
                 // TODO: Move constant for name and appName into some other place
                 // Currently there is already a constant for appName in InforProvider but it's in TKCore,

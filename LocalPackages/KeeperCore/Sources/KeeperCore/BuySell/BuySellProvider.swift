@@ -67,7 +67,10 @@ public final class BuySellProvider {
                 guard let self else { return }
                 let state: State
                 do {
-                    let fiatMethods = try await buySellMethodsService.loadFiatMethods(countryCode: nil)
+                    let fiatMethods = try await buySellMethodsService.loadFiatMethods(
+                        countryCode: nil,
+                        walletId: nil
+                    )
                     state = .fiatMethods(fiatMethods)
                 } catch {
                     state = .none

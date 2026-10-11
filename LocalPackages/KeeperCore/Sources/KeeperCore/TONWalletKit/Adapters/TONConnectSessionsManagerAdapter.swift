@@ -22,11 +22,11 @@ final class TONConnectSessionsManagerAdapter: TONConnectSessionsManager {
         let walletId = parameters.wallet.id
 
         guard let wallet = walletsStore.wallets.first(where: { (try? $0.walletKitIdentifier) == walletId }) else {
-            throw "Wallet not found"
+            throw TONWalletKitIntegrationError(message: "Wallet not found")
         }
 
         guard let appUrl = parameters.dAppInfo.url else {
-            throw "Invalid manifest URL"
+            throw TONWalletKitIntegrationError(message: "Invalid manifest URL")
         }
 
         let sessionCrypto = try TonConnectSessionCrypto(sessionId: parameters.sessionId)

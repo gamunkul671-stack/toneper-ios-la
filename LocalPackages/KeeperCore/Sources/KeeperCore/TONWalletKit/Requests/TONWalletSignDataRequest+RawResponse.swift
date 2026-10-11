@@ -8,7 +8,7 @@ public extension TONWalletSignDataRequest {
         guard let json = try JSONSerialization.jsonObject(with: rawResponse) as? [String: Any],
               let result = json["result"] as? [String: Any]
         else {
-            throw "Invalid sign data response structure"
+            throw TONWalletKitIntegrationError(message: "Invalid sign data response structure")
         }
 
         let responseData: Data

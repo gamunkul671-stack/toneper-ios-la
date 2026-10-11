@@ -43,20 +43,26 @@ public final class TONWalletAdapter: TONWalletAdapterProtocol {
     }
 
     /// Implement when approvals are 100% done by using TONWalletKit
-    public func signedSendTransaction(input: TONTransactionRequest, fakeSignature: Bool?) async throws -> TONBase64 {
-        throw "\(#function) Not implemented."
+    public func signedSendTransaction(
+        input: TONTransactionRequest,
+        options: TONSignedSendTransactionOptions?
+    ) async throws -> TONBase64 {
+        throw TONWalletKitIntegrationError(message: "\(#function) Not implemented.")
     }
 
     public func signedSignData(input: TONPreparedSignData, fakeSignature: Bool?) async throws -> TONHex {
-        throw "\(#function) Not implemented"
+        throw TONWalletKitIntegrationError(message: "\(#function) Not implemented")
     }
 
     public func signedTonProof(input: TONProofMessage, fakeSignature: Bool?) async throws -> TONHex {
-        throw "\(#function) Not implemented"
+        throw TONWalletKitIntegrationError(message: "\(#function) Not implemented")
     }
 
-    public func signedSignMessage(input: TONTransactionRequest, fakeSignature: Bool?) async throws -> TONBase64 {
-        throw "\(#function) Not implemented"
+    public func signedSignMessage(
+        input: TONTransactionRequest,
+        options: TONSignedSendTransactionOptions?
+    ) async throws -> TONBase64 {
+        throw TONWalletKitIntegrationError(message: "\(#function) Not implemented")
     }
 }
 

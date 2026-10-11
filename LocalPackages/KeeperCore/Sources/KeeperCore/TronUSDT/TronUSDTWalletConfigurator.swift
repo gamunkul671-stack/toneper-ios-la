@@ -8,7 +8,6 @@ public struct TronWalletConfigurator {
 
     private let walletsStore: WalletsStore
     private let mnemonicAccess: MnemonicAccess
-    private let configurationAssembly: ConfigurationAssembly
 
     init(
         walletsStore: WalletsStore,
@@ -17,44 +16,28 @@ public struct TronWalletConfigurator {
     ) {
         self.walletsStore = walletsStore
         self.mnemonicAccess = mnemonicAccess
-        self.configurationAssembly = configurationAssembly
     }
 
     public func turnOn(wallet: Wallet, passcodeProvider: () async -> String?) async throws {
-        if let tron = wallet.tron {
-            let updatedTron = WalletTron(
-                publicKey: tron.publicKey,
-                address: tron.address,
-                isOn: true
-            )
-            await walletsStore.setWalletTron(wallet: wallet, tron: updatedTron)
-        } else if let passcode = await passcodeProvider() {
-            let mnemonic = try await mnemonicAccess.getMnemonic(wallet: wallet, passcode: passcode)
-            let tronKeyPair = try TonTron.derivedKeyPair(
-                tonMnemonic: mnemonic.mnemonicWords,
-                index: 0,
-                useBip39DerivationForBip39Mnemonics: configurationAssembly
-                    .configuration
-                    .featureEnabled(.tronBip39ImportFix)
-            )
-            let tron = try WalletTron(
-                publicKey: tronKeyPair.publicKey,
-                address: TronSwift.Address(publicKey: tronKeyPair.publicKey),
-                isOn: true
-            )
-            await walletsStore.setWalletTron(wallet: wallet, tron: tron)
-        } else {
+        if wallet.tron != nil {
+            return
+        }
+        guard let passcode = await passcodeProvider() else {
             throw Error.cancelled
         }
+        let mnemonic = try await mnemonicAccess.getMnemonic(wallet: wallet, passcode: passcode)
+        let tronKeyPair = try TonTron.derivedKeyPair(
+            tonMnemonic: mnemonic.mnemonicWords,
+            index: 0
+        )
+        let tron = try WalletTron(
+            publicKey: tronKeyPair.publicKey,
+            address: TronSwift.Address(publicKey: tronKeyPair.publicKey)
+        )
+        await walletsStore.setWalletTron(wallet: wallet, tron: tron)
     }
 
     public func turnOff(wallet: Wallet) async {
-        guard let tron = wallet.tron else { return }
-        let updatedTron = WalletTron(
-            publicKey: tron.publicKey,
-            address: tron.address,
-            isOn: false
-        )
-        await walletsStore.setWalletTron(wallet: wallet, tron: updatedTron)
+        await walletsStore.setWalletTron(wallet: wallet, tron: nil)
     }
 }

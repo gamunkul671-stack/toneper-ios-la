@@ -36,7 +36,8 @@ actor StoriesLoader {
         let task = Task {
             guard let storyIds = configuration.value(\.stories),
                   let stories = try? await tonkeeperAPI.loadStories(
-                      storyIds: storyIds
+                      storyIds: storyIds,
+                      walletId: nil
                   )
             else {
                 return
