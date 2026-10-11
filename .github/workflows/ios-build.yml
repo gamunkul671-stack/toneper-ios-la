@@ -115,6 +115,15 @@ jobs:
           set -euo pipefail
           mkdir -p build
           APP="$(find "$DERIVED_DATA/Build/Products" -type d -name '*.app' -path '*iphoneos*' -print -quit)"
+          if [[ -n "$APP" ]]; then
+            PRODUCTS_DIR="$(dirname "$APP")"
+            if [[ -d "$PRODUCTS_DIR/PackageFrameworks/KeeperCore.framework" ]] \
+              && [[ ! -d "$APP/Frameworks/KeeperCore.framework" ]]; then
+              mkdir -p "$APP/Frameworks"
+              cp -R "$PRODUCTS_DIR/PackageFrameworks/KeeperCore.framework" "$APP/Frameworks/"
+              echo "Embedded KeeperCore.framework for device launch"
+            fi
+          fi
           if [[ -z "$APP" ]]; then
             echo "App bundle not found under $DERIVED_DATA/Build/Products"
             find "$DERIVED_DATA/Build/Products" -type d -name '*.app' || true

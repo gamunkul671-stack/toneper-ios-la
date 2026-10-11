@@ -61,6 +61,7 @@
 		7DDBBFF92ACCA2CB00F811A5 /* IntentHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DDBBFEF2ACCA10E00F811A5 /* IntentHandler.swift */; };
 		7DF339922CB400F2003D689D /* TKStories in Frameworks */ = {isa = PBXBuildFile; productRef = 7DF339912CB400F2003D689D /* TKStories */; };
 		847B62E02F82499D006F7706 /* KeeperCore in Frameworks */ = {isa = PBXBuildFile; productRef = 847B62DF2F82499D006F7706 /* KeeperCore */; };
+		847B62E12F82499D006F7706 /* KeeperCore in Embed Frameworks */ = {isa = PBXBuildFile; productRef = 847B62DF2F82499D006F7706 /* KeeperCore */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		84C1EEBF2F3E013400B6D05F /* TKLogging in Frameworks */ = {isa = PBXBuildFile; productRef = 84C1EEBE2F3E013400B6D05F /* TKLogging */; };
 		84C1EEC12F3E016700B6D05F /* TKLogging in Frameworks */ = {isa = PBXBuildFile; productRef = 84C1EEC02F3E016700B6D05F /* TKLogging */; };
 		84C1EEC32F3E016D00B6D05F /* TKLogging in Frameworks */ = {isa = PBXBuildFile; productRef = 84C1EEC22F3E016D00B6D05F /* TKLogging */; };
@@ -110,7 +111,7 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				C3CC74452BE11F08006022FE /* TKUIKit in Embed Frameworks */,
+				847B62E12F82499D006F7706 /* KeeperCore in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
