@@ -65,7 +65,7 @@ public struct AssetItemView: View {
             VStack(spacing: 4) {
                 ShimmerSwiftUIView(
                     config: ShimmerSwiftUIView.Config(
-                        color: .Background.contentTint,
+                        color: .backgroundContentTint,
                         cornerRadius: .capsule
                     )
                 )
@@ -73,7 +73,7 @@ public struct AssetItemView: View {
                 .padding(.top, 2)
                 ShimmerSwiftUIView(
                     config: ShimmerSwiftUIView.Config(
-                        color: .Background.contentTint,
+                        color: .backgroundContentTint,
                         cornerRadius: .capsule
                     )
                 )

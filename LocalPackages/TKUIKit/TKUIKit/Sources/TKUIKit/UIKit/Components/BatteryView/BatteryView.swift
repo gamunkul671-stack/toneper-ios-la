@@ -150,9 +150,9 @@ private extension BatteryView.Size {
     var flashImage: UIImage? {
         switch self {
         case .size24, .size52:
-            nil
+            return nil
         case .size34, .size44, .size128:
-            .TKUIKit.Icons.Vector.flash
+            return .TKUIKit.Icons.Vector.flash
         }
     }
 
