@@ -3,7 +3,7 @@ import Foundation
 
 /// Mirrors Android `McAccountRepository.applyDemoLedger` — multichain home reads multi.tonkeeper.com,
 /// mint/faucet writes the demo ledger at `GET /demo/balances/{address}`.
-enum DemoLedgerBalanceOverlay {
+public enum DemoLedgerBalanceOverlay {
     static func fetchBalances(for wallet: Wallet, urlSession: URLSession = .shared) async -> [String: String] {
         guard DemoChainConfiguration.isEnabled else { return [:] }
         var merged: [String: String] = [:]
@@ -53,7 +53,7 @@ enum DemoLedgerBalanceOverlay {
     }
 
     /// Applies demo ledger balances after a multichain assets fetch (home list + total balance loader).
-    static func applyDemoLedgerIfNeeded(
+    public static func applyDemoLedgerIfNeeded(
         visibleAssets: [MultichainAsset],
         fiatPrice: [String: String],
         wallet: Wallet,
