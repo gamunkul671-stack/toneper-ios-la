@@ -358,7 +358,7 @@ extension TokenPickerV2ViewController: UITableViewDataSource {
                     }
                 )
             case let .perp(market):
-                Button {
+                Button { [weak viewModel] in
                     viewModel?.selectRow(item.id)
                 } label: {
                     PerpsMarketRowView(market: market)

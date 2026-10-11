@@ -1,3 +1,4 @@
+import BigInt
 import Foundation
 import KeeperCore
 import TKLocalize
@@ -24,8 +25,16 @@ struct MultichainSwapTransactionConfirmationDisplay {
         rateLine: String
     ) -> MultichainSwapTransactionConfirmationDisplay {
         let userInput = input.userInput
+        let route = input.quoteState.route
+        let amountFormatter = AmountFormatter()
+        let receiveAmount = amountFormatter.format(
+            amount: BigUInt(route.estimatedDestinationAmount) ?? 0,
+            fractionDigits: userInput.receiveAsset.asset.decimals,
+            accessory: .none,
+            style: .compact
+        )
         let sendLineRaw = userInput.sendAsset.swapAmountLine(amount: userInput.sendAmount)
-        let receiveLineRaw = userInput.receiveAsset.swapAmountLine(amount: userInput.receiveAmount)
+        let receiveLineRaw = userInput.receiveAsset.swapAmountLine(amount: receiveAmount)
         let trimmedRate = rateLine.trimmingCharacters(in: .whitespacesAndNewlines)
         return MultichainSwapTransactionConfirmationDisplay(
             sendLine: sendLineRaw,
