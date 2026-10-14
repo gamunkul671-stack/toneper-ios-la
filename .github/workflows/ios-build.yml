@@ -6,10 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
-# One macOS job at a time — parallel iOS builds often hit "job was not acquired" on macos-26.
+# One macOS job at a time (queue the rest). Do not cancel a running build on new push — that wastes a scarce macOS slot.
 concurrency:
   group: ios-build-${{ github.repository }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   DERIVED_DATA: build/DerivedData-ci
