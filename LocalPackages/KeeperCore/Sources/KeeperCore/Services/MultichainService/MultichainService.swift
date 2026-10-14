@@ -257,7 +257,12 @@ final class MultichainServiceImplementation: MultichainService {
             nextCursor: nil
         )
         visibilityChangesController.endServerFetch(walletId: walletId, token: fetchToken)
-        return result
+        let currencyCode = currencies.first?.lowercased() ?? Currency.defaultCurrency.code.lowercased()
+        return await DemoLedgerBalanceOverlay.applyDemoLedgerIfNeeded(
+            page: result,
+            multichainState: state,
+            currencyCode: currencyCode
+        )
     }
 
     func saveWalletAssetsFilters(walletId: String, changes: [MultichainAssetFilterChange]) async throws(MultichainServiceError) {

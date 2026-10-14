@@ -1,13 +1,28 @@
 import BigInt
 import Foundation
+import TonSwift
 
 /// Mirrors Android `McAccountRepository.applyDemoLedger` — multichain home reads multi.tonkeeper.com,
 /// mint/faucet writes the demo ledger at `GET /demo/balances/{address}`.
 public enum DemoLedgerBalanceOverlay {
     static func fetchBalances(for wallet: Wallet, urlSession: URLSession = .shared) async -> [String: String] {
+        await fetchBalances(lookupCandidates: ledgerLookupCandidates(for: wallet), urlSession: urlSession)
+    }
+
+    static func fetchBalances(
+        for state: MultichainWalletState,
+        urlSession: URLSession = .shared
+    ) async -> [String: String] {
+        await fetchBalances(lookupCandidates: ledgerLookupCandidates(for: state), urlSession: urlSession)
+    }
+
+    static func fetchBalances(
+        lookupCandidates: [String],
+        urlSession: URLSession = .shared
+    ) async -> [String: String] {
         guard DemoChainConfiguration.isEnabled else { return [:] }
         var merged: [String: String] = [:]
-        for candidate in ledgerLookupCandidates(for: wallet) {
+        for candidate in lookupCandidates {
             let part = await fetchBalances(displayAddress: candidate, urlSession: urlSession)
             mergeLedger(into: &merged, from: part)
         }
@@ -62,7 +77,43 @@ public enum DemoLedgerBalanceOverlay {
         guard DemoChainConfiguration.isEnabled else {
             return (visibleAssets, fiatPrice)
         }
-        let ledger = await fetchBalances(for: wallet)
+        return await applyDemoLedgerIfNeeded(
+            visibleAssets: visibleAssets,
+            fiatPrice: fiatPrice,
+            lookupCandidates: ledgerLookupCandidates(for: wallet),
+            currencyCode: currencyCode
+        )
+    }
+
+    /// Swap, token picker, and other multichain reads that only have `MultichainWalletState`.
+    public static func applyDemoLedgerIfNeeded(
+        page: MultichainWalletAssetsPage,
+        multichainState: MultichainWalletState,
+        currencyCode: String
+    ) async -> MultichainWalletAssetsPage {
+        let (assets, fiatPrice) = await applyDemoLedgerIfNeeded(
+            visibleAssets: page.assets,
+            fiatPrice: page.fiatPrice,
+            lookupCandidates: ledgerLookupCandidates(for: multichainState),
+            currencyCode: currencyCode
+        )
+        return MultichainWalletAssetsPage(
+            assets: assets,
+            nextCursor: page.nextCursor,
+            fiatPrice: fiatPrice
+        )
+    }
+
+    public static func applyDemoLedgerIfNeeded(
+        visibleAssets: [MultichainAsset],
+        fiatPrice: [String: String],
+        lookupCandidates: [String],
+        currencyCode: String
+    ) async -> (assets: [MultichainAsset], fiatPrice: [String: String]) {
+        guard DemoChainConfiguration.isEnabled else {
+            return (visibleAssets, fiatPrice)
+        }
+        let ledger = await fetchBalances(lookupCandidates: lookupCandidates)
         guard ledger.values.contains(where: isPositiveHuman) else {
             return (visibleAssets, fiatPrice)
         }
@@ -99,7 +150,7 @@ public enum DemoLedgerBalanceOverlay {
     }
 
     /// Demo faucet keys ledger by raw `0:…`; UI shows `UQ…` — try every stable id.
-    static func ledgerLookupCandidates(for wallet: Wallet) -> [String] {
+    public static func ledgerLookupCandidates(for wallet: Wallet) -> [String] {
         var ordered: [String] = []
         if let raw = try? wallet.address.toRaw(), !raw.isEmpty {
             ordered.append(raw)
@@ -112,6 +163,26 @@ public enum DemoLedgerBalanceOverlay {
         }
         if let mcId = wallet.multichainWalletState?.walletId, !mcId.isEmpty {
             ordered.append(mcId)
+        }
+        var seen = Set<String>()
+        return ordered.filter { seen.insert($0).inserted }
+    }
+
+    public static func ledgerLookupCandidates(for state: MultichainWalletState) -> [String] {
+        var ordered: [String] = []
+        if !state.walletId.isEmpty {
+            ordered.append(state.walletId)
+        }
+        for entry in state.addresses {
+            if !entry.address.isEmpty {
+                ordered.append(entry.address)
+            }
+            if entry.chain == .ton, let parsed = try? Address.parse(entry.address) {
+                let raw = parsed.toRaw()
+                if !raw.isEmpty {
+                    ordered.append(raw)
+                }
+            }
         }
         var seen = Set<String>()
         return ordered.filter { seen.insert($0).inserted }
@@ -251,7 +322,72 @@ private struct DemoMintAssetSpec {
                 image: "",
                 verification: .whitelist
             ),
-            usdFallbackPrice: 1.46
+            usdFallbackPrice: 5.0
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "USDT",
+            details: MultichainAssetDetails(
+                assetId: "ton/mainnet/jetton/0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe",
+                chain: .ton,
+                name: "Tether USD",
+                symbol: "USDT",
+                decimals: 6,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 1.0
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "USDE",
+            details: MultichainAssetDetails(
+                assetId: "ton/mainnet/jetton/0:086fa2a675f74347b08dd4606a549b8fdb98829cb282bc1949d3b12fbaed9dcc",
+                chain: .ton,
+                name: "Ethena USDe",
+                symbol: "USDe",
+                decimals: 6,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 1.0
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "TSUSDE",
+            details: MultichainAssetDetails(
+                assetId: "ton/mainnet/jetton/0:d0e545323c7acb7102653c073377f7e3c67f122eb94d430a250739f109d4a57d",
+                chain: .ton,
+                name: "Ethena tsUSDe",
+                symbol: "tsUSDe",
+                decimals: 6,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 1.0
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "NOT",
+            details: MultichainAssetDetails(
+                assetId: "ton/mainnet/jetton/0:2f956143c461769579baef2e32cc2d7bc18283f40d20bb03e432cd603ac33ffc",
+                chain: .ton,
+                name: "Notcoin",
+                symbol: "NOT",
+                decimals: 9,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 0.002
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "DOGS",
+            details: MultichainAssetDetails(
+                assetId: "ton/mainnet/jetton/0:afc49cb8786f21c87045b19ede78fc6b46c51048513f8e9a6d44060199c1bf0c",
+                chain: .ton,
+                name: "Dogs",
+                symbol: "DOGS",
+                decimals: 9,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 0.00125
         ),
         DemoMintAssetSpec(
             ledgerKey: "ETH",
@@ -264,7 +400,7 @@ private struct DemoMintAssetSpec {
                 image: "",
                 verification: .whitelist
             ),
-            usdFallbackPrice: 2545
+            usdFallbackPrice: 3500
         ),
         DemoMintAssetSpec(
             ledgerKey: "BNB",
@@ -278,6 +414,45 @@ private struct DemoMintAssetSpec {
                 verification: .whitelist
             ),
             usdFallbackPrice: 600
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "SOL",
+            details: MultichainAssetDetails(
+                assetId: "sol/mainnet/coin",
+                chain: .sol,
+                name: "Solana",
+                symbol: "SOL",
+                decimals: 9,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 180
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "TRX",
+            details: MultichainAssetDetails(
+                assetId: "tron/mainnet/coin",
+                chain: .tron,
+                name: "TRON",
+                symbol: "TRX",
+                decimals: 6,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 0.25
+        ),
+        DemoMintAssetSpec(
+            ledgerKey: "USDT_TRC20",
+            details: MultichainAssetDetails(
+                assetId: "tron/mainnet/trc20/TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+                chain: .tron,
+                name: "Tether USD",
+                symbol: "USDT",
+                decimals: 6,
+                image: "",
+                verification: .whitelist
+            ),
+            usdFallbackPrice: 1.0
         ),
     ]
 }

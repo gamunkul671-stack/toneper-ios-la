@@ -289,10 +289,16 @@ public final class DemoLarpService {
     }
 
     public func faucetDemoToken(
-        walletId: String,
+        wallet: Wallet,
         option: DemoLarpTokenOption,
         amount: Decimal
     ) async -> FaucetResult {
+        let walletId: String
+        do {
+            walletId = try walletId(for: wallet)
+        } catch {
+            return .failure("Wallet id unavailable")
+        }
         let base = DemoChainConfiguration.baseURL
         guard !base.isEmpty else {
             return .failure("Demo chain URL is not configured")
@@ -339,7 +345,7 @@ public final class DemoLarpService {
                 }
                 return .failure(message)
             }
-            larpRepository.setLarpWalletEnabled(walletId: walletId, enabled: true)
+            larpRepository.setLarpWalletEnabled(walletId: wallet.id, enabled: true)
             return .success
         } catch {
             return .failure(error.localizedDescription)
