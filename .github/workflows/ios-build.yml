@@ -6,12 +6,18 @@ on:
   pull_request:
   workflow_dispatch:
 
+# One macOS job at a time — parallel iOS builds often hit "job was not acquired" on macos-26.
+concurrency:
+  group: ios-build-${{ github.repository }}
+  cancel-in-progress: true
+
 env:
   DERIVED_DATA: build/DerivedData-ci
   CLONED_SOURCE_PACKAGES_DIR: build/SourcePackages
 
 jobs:
   build:
+    # macos-26 = Xcode 26 (required). If queue fails ~15m, re-run once; avoid parallel workflows.
     runs-on: macos-26
     timeout-minutes: 120
 
