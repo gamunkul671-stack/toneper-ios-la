@@ -11,6 +11,26 @@ extension BootConfigurations {
     }
 }
 
+extension BootConfiguration.Flags {
+    func applyingDemoChainSwapEnabled() -> BootConfiguration.Flags {
+        BootConfiguration.Flags(
+            isSwapDisable: false,
+            stakingDisabled: stakingDisabled,
+            tronDisabled: tronDisabled,
+            trxOnlyRegion: trxOnlyRegion,
+            batteryDisabled: batteryDisabled,
+            gaslessDisabled: gaslessDisabled,
+            usdeDisabled: usdeDisabled,
+            exchangeMethodsDisabled: exchangeMethodsDisabled,
+            dappsDisabled: dappsDisabled,
+            storiesDisabled: storiesDisabled,
+            onboardingStoryDisabled: onboardingStoryDisabled,
+            nftsDisabled: nftsDisabled,
+            nativeSwapDisabled: false
+        )
+    }
+}
+
 extension BootConfiguration {
     func applyingDemoChain(base: String) -> BootConfiguration {
         let demoURL = URL(string: base)
@@ -47,7 +67,7 @@ extension BootConfiguration {
             disableBatterySend: disableBatterySend,
             disableBatteryCryptoRechargeModule: disableBatteryCryptoRechargeModule,
             scamApiURL: demoURL ?? scamApiURL,
-            flags: flags,
+            flags: flags.applyingDemoChainSwapEnabled(),
             stories: stories,
             reportAmount: reportAmount,
             stakingEnabledProviders: stakingEnabledProviders,

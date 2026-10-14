@@ -266,7 +266,10 @@ public final class ServicesAssembly {
     }
 
     public func multichainSwapService() -> MultichainSwapService {
-        MultichainSwapServiceImplementation(multichainSwapAPI: multichainSwapAPIAssembly.multichainSwapAPI())
+        DemoMultichainSwapService(
+            base: MultichainSwapServiceImplementation(multichainSwapAPI: multichainSwapAPIAssembly.multichainSwapAPI()),
+            ledgerService: repositoriesAssembly.demoChainLedgerService()
+        )
     }
 
     public func multichainRampService() -> MultichainRampService {

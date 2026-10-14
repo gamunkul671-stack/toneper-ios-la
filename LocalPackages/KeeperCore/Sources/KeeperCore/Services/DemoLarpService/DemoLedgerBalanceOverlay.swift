@@ -117,7 +117,7 @@ public enum DemoLedgerBalanceOverlay {
         return ordered.filter { seen.insert($0).inserted }
     }
 
-    static func ledgerDisplayAddress(for wallet: Wallet) -> String? {
+    public static func ledgerDisplayAddress(for wallet: Wallet) -> String? {
         ledgerLookupCandidates(for: wallet).first
     }
 

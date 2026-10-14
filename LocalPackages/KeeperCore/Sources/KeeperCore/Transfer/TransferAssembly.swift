@@ -29,7 +29,8 @@ public final class TransferAssembly {
             accountService: servicesAssembly.accountService(),
             configuration: configurationAssembly.configuration,
             settingsRepository: repositoriesAssembly.settingsRepository(),
-            currencyStore: storesAssembly.currencyStore
+            currencyStore: storesAssembly.currencyStore,
+            demoChainLedgerService: repositoriesAssembly.demoChainLedgerService()
         )
     }
 }

@@ -22,6 +22,10 @@ public struct RepositoriesAssembly {
         DemoLarpService(larpRepository: storedLarpRepository)
     }
 
+    public func demoChainLedgerService() -> DemoChainLedgerService {
+        DemoChainLedgerService(larpRepository: storedLarpRepository)
+    }
+
     public func keeperInfoRepository() -> KeeperInfoRepository {
         coreAssembly.sharedFileSystemVault()
     }

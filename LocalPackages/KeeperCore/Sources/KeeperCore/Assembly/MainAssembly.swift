@@ -133,8 +133,8 @@ public final class MainAssembly {
 
     /// Lives here rather than in `MultichainAssembly` because a relayed fee method needs both
     /// halves of the graph: the ChainKit swap pipeline and the TON transfer/battery services.
-    public private(set) lazy var multichainSwapExecutionService: MultichainSwapExecutionService =
-        MultichainSwapExecutionServiceImplementation(
+    public private(set) lazy var multichainSwapExecutionService: MultichainSwapExecutionService = {
+        let base = MultichainSwapExecutionServiceImplementation(
             swapService: servicesAssembly.multichainSwapService(),
             swapPipeline: multichainAssembly.chainKitSwapPipeline,
             pendingTransactionsService: servicesAssembly.pendingTransactionsService(),
@@ -162,6 +162,11 @@ public final class MainAssembly {
                 ]
             )
         )
+        return DemoMultichainSwapExecutionService(
+            base: base,
+            ledgerService: repositoriesAssembly.demoChainLedgerService()
+        )
+    }()
 
     public func mainController() -> MainController {
         MainController(

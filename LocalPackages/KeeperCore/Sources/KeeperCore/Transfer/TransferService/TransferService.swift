@@ -79,6 +79,7 @@ public struct TransferService {
     private let accountService: AccountService
     private let configuration: Configuration
     private let currencyStore: CurrencyStore
+    private let demoChainLedgerService: DemoChainLedgerService
 
     init(
         batteryService: BatteryService,
@@ -87,7 +88,8 @@ public struct TransferService {
         accountService: AccountService,
         configuration: Configuration,
         settingsRepository: SettingsRepository,
-        currencyStore: CurrencyStore
+        currencyStore: CurrencyStore,
+        demoChainLedgerService: DemoChainLedgerService
     ) {
         self.batteryService = batteryService
         self.balanceService = balanceService
@@ -95,6 +97,7 @@ public struct TransferService {
         self.accountService = accountService
         self.configuration = configuration
         self.currencyStore = currencyStore
+        self.demoChainLedgerService = demoChainLedgerService
     }
 
     private func adjustExcessAddressIfNeeded(
@@ -166,6 +169,16 @@ public struct TransferService {
         transferType: TransferType,
         signClosure: (TransferData) async -> Result<SignedTransactions, SignError>
     ) async throws(SomeOf<TransferError, SignError>) -> SignedTransactions {
+        if DemoChainConfiguration.isEnabled {
+            do {
+                if let demoResult = try await sendDemoLedgerTransferIfNeeded(wallet: wallet, transfer: transfer) {
+                    return demoResult
+                }
+            } catch {
+                throw .certain(error)
+            }
+        }
+
         let seqno: UInt64
         do {
             seqno = try await sendService.loadSeqno(wallet: wallet)
@@ -210,6 +223,59 @@ public struct TransferService {
         }
 
         return signedTransactions
+    }
+
+    private func sendDemoLedgerTransferIfNeeded(
+        wallet: Wallet,
+        transfer: Transfer
+    ) async throws(TransferError) -> SignedTransactions? {
+        guard let from = demoChainLedgerService.walletLedgerId(for: wallet) else {
+            return nil
+        }
+
+        let token: String
+        let amount: BigUInt
+        let recipient: TonRecipient
+        let comment: String?
+        let decimals: Int
+
+        switch transfer {
+        case let .ton(transferAmount, transferRecipient, transferComment):
+            token = "TON"
+            amount = transferAmount
+            recipient = transferRecipient
+            comment = transferComment
+            decimals = TonInfo.fractionDigits
+        case let .jetton(item, _, transferAmount, transferRecipient, transferComment):
+            amount = transferAmount
+            recipient = transferRecipient
+            comment = transferComment
+            decimals = item.jettonInfo.fractionDigits
+            let jettonRaw = (try? item.jettonInfo.address.toRaw()) ?? ""
+            token = DemoChainLedgerToken.ledgerToken(
+                assetId: "ton/mainnet/jetton/\(jettonRaw)",
+                symbol: item.jettonInfo.symbol ?? "",
+                chain: "ton"
+            )
+        default:
+            return nil
+        }
+
+        let human = DemoChainAmountFormatting.atomicToHuman(amount: amount, decimals: decimals)
+        let to = recipient.recipientAddress.addressString
+
+        if let error = await demoChainLedgerService.transferDetail(
+            fromWalletId: from,
+            toWalletId: to,
+            token: token,
+            amount: human,
+            comment: comment
+        ) {
+            throw .sendFailed(message: error)
+        }
+
+        demoChainLedgerService.markWalletAfterLedgerSuccess(wallet: wallet)
+        return SignedTransactions(boc: "demo-transfer")
     }
 
     enum BroadcastRoute: Equatable {
