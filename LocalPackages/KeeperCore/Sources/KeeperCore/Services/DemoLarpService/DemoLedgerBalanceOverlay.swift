@@ -419,7 +419,7 @@ private struct DemoMintAssetSpec {
             ledgerKey: "SOL",
             details: MultichainAssetDetails(
                 assetId: "sol/mainnet/coin",
-                chain: .sol,
+                chain: nil,
                 name: "Solana",
                 symbol: "SOL",
                 decimals: 9,

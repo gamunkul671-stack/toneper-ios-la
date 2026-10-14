@@ -293,9 +293,9 @@ public final class DemoLarpService {
         option: DemoLarpTokenOption,
         amount: Decimal
     ) async -> FaucetResult {
-        let walletId: String
+        let ledgerWalletId: String
         do {
-            walletId = try walletId(for: wallet)
+            ledgerWalletId = try walletId(for: wallet)
         } catch {
             return .failure("Wallet id unavailable")
         }
@@ -317,11 +317,11 @@ public final class DemoLarpService {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(walletId, forHTTPHeaderField: "x-wallet-id")
+        request.setValue(ledgerWalletId, forHTTPHeaderField: "x-wallet-id")
         request.timeoutInterval = 15
 
         var payload: [String: Any] = [
-            "walletId": walletId,
+            "walletId": ledgerWalletId,
             "token": option.faucetToken,
             "amount": NSDecimalNumber(decimal: amount).stringValue,
         ]
