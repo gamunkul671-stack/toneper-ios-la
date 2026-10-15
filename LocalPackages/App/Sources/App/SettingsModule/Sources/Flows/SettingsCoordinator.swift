@@ -1148,7 +1148,7 @@ private extension SettingsCoordinator {
         )
         configuration.didMintToken = { [weak self] option, amount in
             guard let self else { return }
-            Task { @MainActor in
+            Task { @MainActor [self] in
                 let current = keeperCoreMainAssembly.storesAssembly.walletsStore.getWallet(id: wallet.id) ?? wallet
                 let result = await demoLarpService.faucetDemoToken(
                     wallet: current,
