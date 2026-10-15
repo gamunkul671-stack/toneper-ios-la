@@ -15,7 +15,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $RepoRoot
 
-$RepoOwner = "kolidat107-jpg"
+$RepoOwner = "lamarkenduki-a11y"
 $RepoName = "larp-keeper"
 $FullRepo = "$RepoOwner/$RepoName"
 $WorkflowName = "iOS build"
