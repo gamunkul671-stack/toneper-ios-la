@@ -1,0 +1,72 @@
+# Backup CI when GitHub macos-26 queue times out.
+# Connect: https://codemagic.io → Add app → GitHub → lamarkenduki-a11y/larp-keeper
+workflows:
+  tonkeeper-larp-ipa:
+    name: Tonkeeper LARP unsigned IPA
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      vars:
+        DERIVED_DATA: build/DerivedData-ci
+        CLONED_SOURCE_PACKAGES_DIR: build/SourcePackages
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Select Xcode 26 if present
+        script: |
+          set -euo pipefail
+          for candidate in \
+            /Applications/Xcode_26.6.app/Contents/Developer \
+            /Applications/Xcode_26.3.app/Contents/Developer \
+            /Applications/Xcode_26.2.app/Contents/Developer \
+            /Applications/Xcode_26.1.app/Contents/Developer \
+            /Applications/Xcode_26.0.app/Contents/Developer; do
+            if [[ -d "$candidate" ]]; then
+              export DEVELOPER_DIR="$candidate"
+              echo "DEVELOPER_DIR=$candidate"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          xcodebuild -version
+      - name: Resolve packages and build
+        script: |
+          set -euo pipefail
+          mkdir -p "$CLONED_SOURCE_PACKAGES_DIR" build/swiftpm-cache build
+          rm -rf build/DerivedData-ci
+          xcodebuild \
+            -scmProvider system \
+            -resolvePackageDependencies \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -skipPackageUpdates \
+            -project Tonkeeper.xcodeproj \
+            -scheme TonkeeperDev \
+            -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR"
+          xcodebuild \
+            -scmProvider system \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -project Tonkeeper.xcodeproj \
+            -scheme TonkeeperDev \
+            -configuration TonkeeperDevRelease \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED_DATA" \
+            -clonedSourcePackagesDirPath "$CLONED_SOURCE_PACKAGES_DIR" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+      - name: Package IPA
+        script: |
+          set -euo pipefail
+          APP="$(find "$DERIVED_DATA/Build/Products" -type d -name '*.app' -path '*iphoneos*' -print -quit)"
+          test -n "$APP"
+          bash scripts/ci/package_unsigned_ipa.sh "$APP" build/TonkeeperDev-unsigned.ipa
+    artifacts:
+      - build/TonkeeperDev-unsigned.ipa

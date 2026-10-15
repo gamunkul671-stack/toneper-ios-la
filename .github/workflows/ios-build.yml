@@ -1,14 +1,9 @@
 name: iOS build
 
+# Push/PR disabled: GitHub macos-26 arm64 queue often hits 15m "job not acquired".
+# Run manually: Actions → iOS build → Run workflow. Or use codemagic.yaml on Codemagic.io.
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master, develop]
-    paths-ignore:
-      - "**.md"
-      - "scripts/ci/**"
-      - ".github/**"
-  pull_request:
 
 # One macOS job at a time (queue the rest). Do not cancel a running build on new push — that wastes a scarce macOS slot.
 concurrency:
@@ -21,8 +16,8 @@ env:
 
 jobs:
   build:
-    # macos-26 = Xcode 26 (required). If queue fails ~15m, re-run once; avoid parallel workflows.
-    runs-on: macos-26
+    # Intel pool is often less saturated than macos-26 arm64 (same Xcode 26 image family).
+    runs-on: macos-26-intel
     timeout-minutes: 120
 
     steps:
