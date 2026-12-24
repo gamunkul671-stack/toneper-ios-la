@@ -125,7 +125,8 @@ extension WalletBalanceLoaderImplementation {
             let balance = try await balanceService.loadWalletBalance(
                 wallet: wallet,
                 currency: currency,
-                includingTransferFees: includingTransferFees
+                includingTransferFees: includingTransferFees,
+                useWalletCopy: true
             )
             let enrichedBalance = enrichBalanceWithJettons(balance: balance)
             try Task.checkCancellation()

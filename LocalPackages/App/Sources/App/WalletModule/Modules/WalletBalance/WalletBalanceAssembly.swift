@@ -111,7 +111,8 @@ struct WalletBalanceAssembly {
                 dateFormatter: keeperCoreMainAssembly.formattersAssembly.dateFormatter
             ),
             configuration: configuration,
-            tooltipsService: coreAssembly.tooltipsAssembly.service
+            tooltipsService: coreAssembly.tooltipsAssembly.service,
+            demoLarpService: keeperCoreMainAssembly.repositoriesAssembly.demoLarpService()
         )
 
         let homeBannersViewModel = WalletBalanceHomeBannersViewModel(

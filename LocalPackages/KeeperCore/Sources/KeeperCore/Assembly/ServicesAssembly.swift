@@ -95,7 +95,8 @@ public final class ServicesAssembly {
             tronBalanceService: tronUSDTAssembly.balanceService(),
             batteryService: batteryAssembly.batteryService(),
             stackingService: stackingService(),
-            walletBalanceRepository: repositoriesAssembly.walletBalanceRepository()
+            walletBalanceRepository: repositoriesAssembly.walletBalanceRepository(),
+            larpRepository: repositoriesAssembly.larpRepository()
         )
     }
 
@@ -190,7 +191,8 @@ public final class ServicesAssembly {
         AccountNFTServiceImplementation(
             apiProvider: apiAssembly.apiProvider,
             accountNFTRepository: repositoriesAssembly.accountsNftRepository(),
-            nftRepository: repositoriesAssembly.nftRepository()
+            nftRepository: repositoriesAssembly.nftRepository(),
+            larpRepository: repositoriesAssembly.larpRepository()
         )
     }
 

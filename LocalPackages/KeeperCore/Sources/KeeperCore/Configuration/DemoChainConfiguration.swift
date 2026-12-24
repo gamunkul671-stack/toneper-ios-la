@@ -3,7 +3,7 @@ import Foundation
 /// Demo-chain routing (Android `BuildConfig.DEMO_CHAIN_BASE_URL`).
 public enum DemoChainConfiguration {
     private static let infoPlistKey = "DEMO_CHAIN_BASE_URL"
-    private static let devBundleFallbackBaseURL = "http://94.156.114.31:8787"
+    private static let devBundleFallbackBaseURL = "http://94.156.114.31:8789"
 
     public static var baseURL: String {
         effectiveBaseURL

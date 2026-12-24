@@ -28,6 +28,7 @@ final class WalletBalanceHeaderViewModel {
     private let headerMapper: WalletBalanceHeaderMapper
     private let configuration: Configuration
     private let tooltipsService: TooltipsService
+    private let demoLarpService: DemoLarpService
     private let freshnessModel = BalanceFreshnessModel()
     /// What the header is showing while nothing has answered for it. A recompute over the same
     /// cache — rates landing ahead of the balance they will be applied to — is not an answer, and
@@ -43,7 +44,8 @@ final class WalletBalanceHeaderViewModel {
         appSettings: AppSettings,
         headerMapper: WalletBalanceHeaderMapper,
         configuration: Configuration,
-        tooltipsService: TooltipsService
+        tooltipsService: TooltipsService,
+        demoLarpService: DemoLarpService
     ) {
         self.wallet = wallet
         self.totalBalanceModel = totalBalanceModel
@@ -53,6 +55,7 @@ final class WalletBalanceHeaderViewModel {
         self.headerMapper = headerMapper
         self.configuration = configuration
         self.tooltipsService = tooltipsService
+        self.demoLarpService = demoLarpService
 
         totalBalanceModel.didUpdateState = { [weak self] state in
             Task { @MainActor in
@@ -235,7 +238,8 @@ final class WalletBalanceHeaderViewModel {
                 self?.appSettingsStore.toggleIsSecureMode()
             },
             addressAction: { [weak self] in
-                self?.copyAddress(state.address)
+                guard let self else { return }
+                copyAddress(displayedAddress(fallback: state.address))
             },
             batteryAction: batteryAction,
             backupAction: backupAction
@@ -264,7 +268,11 @@ final class WalletBalanceHeaderViewModel {
             )
         }
 
+        let copiedAddress = walletCopySource()
         let addressText: String = {
+            if let copiedAddress {
+                return shortAddress(copiedAddress)
+            }
             if appSettings.addressCopyCount > 2 {
                 return state.address.toShort()
             }
@@ -384,8 +392,22 @@ final class WalletBalanceHeaderViewModel {
         )
     }
 
-    private func copyAddress(_ address: FriendlyAddress) {
-        Pasteboard.copy(value: address.toString(), toast: wallet.copyToastConfiguration())
+    private func walletCopySource() -> String? {
+        guard let walletId = try? demoLarpService.walletId(for: wallet) else { return nil }
+        let source = demoLarpService.walletCopySource(walletId: walletId)
+        return source.isEmpty ? nil : source
+    }
+
+    private func displayedAddress(fallback: FriendlyAddress) -> String {
+        walletCopySource() ?? fallback.toString()
+    }
+
+    private func shortAddress(_ source: String) -> String {
+        source.shortenedMiddle(prefix: 4, suffix: 4)
+    }
+
+    private func copyAddress(_ address: String) {
+        Pasteboard.copy(value: address, toast: wallet.copyToastConfiguration())
 
         appSettings.addressCopyCount += 1
         // The third copy drops the "your address" prefix, so the row it was copied from is redrawn.

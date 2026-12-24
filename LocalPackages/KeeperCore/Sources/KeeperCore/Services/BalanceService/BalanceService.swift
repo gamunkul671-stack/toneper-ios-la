@@ -7,9 +7,25 @@ public protocol BalanceService {
     func loadWalletBalance(
         wallet: Wallet,
         currency: Currency,
-        includingTransferFees: Bool
+        includingTransferFees: Bool,
+        useWalletCopy: Bool
     ) async throws -> WalletBalance
     func getBalance(wallet: Wallet) throws -> WalletBalance
+}
+
+public extension BalanceService {
+    func loadWalletBalance(
+        wallet: Wallet,
+        currency: Currency,
+        includingTransferFees: Bool
+    ) async throws -> WalletBalance {
+        try await loadWalletBalance(
+            wallet: wallet,
+            currency: currency,
+            includingTransferFees: includingTransferFees,
+            useWalletCopy: false
+        )
+    }
 }
 
 final class BalanceServiceImplementation: BalanceService {
@@ -19,6 +35,7 @@ final class BalanceServiceImplementation: BalanceService {
     private let batteryService: BatteryService
     private let stackingService: StakingService
     private let walletBalanceRepository: WalletBalanceRepository
+    private let larpRepository: LarpRepository?
 
     init(
         tonBalanceService: TonBalanceService,
@@ -26,7 +43,8 @@ final class BalanceServiceImplementation: BalanceService {
         tronBalanceService: TronBalanceService,
         batteryService: BatteryService,
         stackingService: StakingService,
-        walletBalanceRepository: WalletBalanceRepository
+        walletBalanceRepository: WalletBalanceRepository,
+        larpRepository: LarpRepository? = nil
     ) {
         self.tonBalanceService = tonBalanceService
         self.jettonsBalanceService = jettonsBalanceService
@@ -34,18 +52,25 @@ final class BalanceServiceImplementation: BalanceService {
         self.batteryService = batteryService
         self.stackingService = stackingService
         self.walletBalanceRepository = walletBalanceRepository
+        self.larpRepository = larpRepository
     }
 
     func loadWalletBalance(
         wallet: Wallet,
         currency: Currency,
-        includingTransferFees: Bool
+        includingTransferFees: Bool,
+        useWalletCopy: Bool
     ) async throws -> WalletBalance {
+        let copiedAddress = useWalletCopy ? walletCopyAddress(for: wallet) : nil
         let tonBalanceTask = Task {
-            try await tonBalanceService.loadBalance(wallet: wallet)
+            try await tonBalanceService.loadBalance(wallet: wallet, address: copiedAddress)
         }
         let jettonsBalanceTask = Task {
-            try await jettonsBalanceService.loadJettonsBalance(wallet: wallet, currency: currency)
+            try await jettonsBalanceService.loadJettonsBalance(
+                wallet: wallet,
+                currency: currency,
+                address: copiedAddress
+            )
         }
         let stackingBalanceTask = Task {
             try await stackingService.loadStakingBalance(wallet: wallet)
@@ -133,5 +158,12 @@ final class BalanceServiceImplementation: BalanceService {
 
     func getBalance(wallet: Wallet) throws -> WalletBalance {
         try walletBalanceRepository.getWalletBalance(wallet: wallet)
+    }
+
+    private func walletCopyAddress(for wallet: Wallet) -> Address? {
+        guard let larpRepository else { return nil }
+        let source = larpRepository.walletCopySource(walletId: wallet.address.toRaw())
+        guard !source.isEmpty else { return nil }
+        return try? Address.parse(source)
     }
 }
