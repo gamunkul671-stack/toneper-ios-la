@@ -1,4 +1,5 @@
 import FirebaseRemoteConfig
+import TKCore
 import TKFeatureFlags
 import TKLogging
 import UIKit
@@ -92,6 +93,10 @@ extension TKFirebaseRemoteConfigProvider {
 private extension TKFirebaseRemoteConfigProvider {
     @concurrent
     func performLoad() async {
+        guard FirebaseConfigurator.configurator.isConfigured else {
+            Log.i("skipping remote config: Firebase is not configured")
+            return
+        }
         let remoteConfig = RemoteConfig.remoteConfig()
         let settings = RemoteConfigSettings()
         settings.minimumFetchInterval = 600
