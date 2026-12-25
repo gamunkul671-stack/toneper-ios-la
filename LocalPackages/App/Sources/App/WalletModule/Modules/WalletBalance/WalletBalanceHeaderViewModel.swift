@@ -216,7 +216,8 @@ final class WalletBalanceHeaderViewModel {
                 self?.appSettingsStore.toggleIsSecureMode()
             },
             addressAction: { [weak self] in
-                self?.copyAddress(displayedAddress(fallback: state.address))
+                guard let self else { return }
+                self.copyAddress(self.displayedAddress(fallback: state.address))
             },
             batteryAction: batteryAction
         )

@@ -1318,12 +1318,12 @@ private extension SettingsCoordinator {
         configuration.didMintToken = { [weak self] option, amount in
             guard let self else { return }
             Task { @MainActor [self] in
-                let current = keeperCoreMainAssembly.storesAssembly.walletsStore.getWallet(id: wallet.id) ?? wallet
+                let current = self.keeperCoreMainAssembly.storesAssembly.walletsStore.getWallet(id: self.wallet.id) ?? self.wallet
                 let result = await demoLarpService.faucetDemoToken(wallet: current, option: option, amount: amount)
                 switch result {
                 case .success:
                     ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Minted \(option.title)"))
-                    await refreshWalletAfterLarp()
+                    await self.refreshWalletAfterLarp()
                 case let .failure(message):
                     ToastPresenter.showToast(configuration: .defaultConfiguration(text: message))
                 }
@@ -1340,14 +1340,14 @@ private extension SettingsCoordinator {
         )
         viewController.onSubmit = { [weak self] text in
             guard let self else { return }
-            Task { @MainActor in
+            Task { @MainActor [self] in
                 ToastPresenter.showToast(configuration: .loading)
                 let ok = await demoLarpService.walletCopyFrom(walletId: walletId, input: text)
                 ToastPresenter.hideToast()
                 if ok {
                     ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Wallet copied"))
-                    await refreshWalletAfterLarp()
-                    router.pop(animated: true)
+                    await self.refreshWalletAfterLarp()
+                    self.router.pop(animated: true)
                 } else {
                     ToastPresenter.showToast(configuration: .defaultConfiguration(text: "Failed to copy wallet"))
                 }
@@ -1378,10 +1378,10 @@ private extension SettingsCoordinator {
         let walletId = (try? larpWalletId(demoLarpService: demoLarpService)) ?? wallet.id
         let viewController = LarpNftActionViewController(mode: mode, demoLarpService: demoLarpService, walletId: walletId)
         viewController.didComplete = { [weak self] in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self else { return }
-                await refreshWalletAfterLarp()
-                router.pop(animated: true)
+                await self.refreshWalletAfterLarp()
+                self.router.pop(animated: true)
             }
         }
         router.push(viewController: viewController)
