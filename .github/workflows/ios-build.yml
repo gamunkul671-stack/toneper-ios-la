@@ -8,14 +8,14 @@ on:
 
 jobs:
   build:
-    runs-on: xcode-27
-    timeout-minutes: 45
+    runs-on: macos-26-intel
+    timeout-minutes: 60
 
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Select Xcode 27
+      - name: Select Xcode
         shell: bash
         run: |
           set -euo pipefail
@@ -23,7 +23,11 @@ jobs:
             /Applications/Xcode_27.2.app/Contents/Developer \
             /Applications/Xcode_27.1.app/Contents/Developer \
             /Applications/Xcode_27.0.app/Contents/Developer \
-            /Applications/Xcode_26.6.app/Contents/Developer; do
+            /Applications/Xcode_26.6.app/Contents/Developer \
+            /Applications/Xcode_26.3.app/Contents/Developer \
+            /Applications/Xcode_26.2.app/Contents/Developer \
+            /Applications/Xcode_26.1.app/Contents/Developer \
+            /Applications/Xcode_26.0.app/Contents/Developer; do
             if [[ -d "$candidate" ]]; then
               echo "DEVELOPER_DIR=$candidate" >> "$GITHUB_ENV"
               export DEVELOPER_DIR="$candidate"
@@ -31,8 +35,8 @@ jobs:
               exit 0
             fi
           done
-          echo "No supported Xcode installation found" >&2
-          exit 1
+          echo "::warning::No pinned Xcode path found, using default image Xcode"
+          xcodebuild -version
 
       - name: Provide build-only Firebase plist
         shell: bash
@@ -57,22 +61,76 @@ jobs:
             -scheme KeeperDev \
             -clonedSourcePackagesDirPath "$PWD/build/SourcePackages"
 
-      - name: Build KeeperDev
+      - name: Build KeeperDev (iOS device)
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
+          mkdir -p build
+          set +e
           xcodebuild \
             -project Keeper.xcodeproj \
             -scheme KeeperDev \
-            -configuration KeeperDevDebug \
-            -destination 'generic/platform=iOS Simulator' \
+            -configuration KeeperDevRelease \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath "$PWD/build/DerivedData" \
             -clonedSourcePackagesDirPath "$PWD/build/SourcePackages" \
             -disableAutomaticPackageResolution \
             -onlyUsePackageVersionsFromResolvedFile \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
             build 2>&1 | tee build/xcodebuild.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error::xcodebuild failed with exit code $status"
+            grep -E 'error:|fatal error:|BUILD FAILED' build/xcodebuild.log | tail -n 40 || true
+            tail -n 80 build/xcodebuild.log
+            exit "$status"
+          fi
+          echo "Build succeeded"
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$(find "$PWD/build/DerivedData/Build/Products" -type d -name '*.app' -path '*iphoneos*' -print -quit)"
+          if [[ -z "$APP" ]]; then
+            echo "App bundle not found under $PWD/build/DerivedData/Build/Products"
+            find "$PWD/build/DerivedData/Build/Products" -type d -name '*.app' || true
+            exit 1
+          fi
+
+          # Unsigned sideload: embedded extensions are not co-signed and often crash on launch.
+          rm -rf "$APP/PlugIns" "$APP/Watch" "$APP/Extensions" 2>/dev/null || true
+
+          PRODUCTS_DIR="$(cd "$(dirname "$APP")" && pwd)"
+          PKG_FW="$PRODUCTS_DIR/PackageFrameworks"
+          if [[ -d "$PKG_FW/KeeperCore.framework" && ! -d "$APP/Frameworks/KeeperCore.framework" ]]; then
+            mkdir -p "$APP/Frameworks"
+            cp -R "$PKG_FW/KeeperCore.framework" "$APP/Frameworks/"
+            echo "Copied KeeperCore.framework into app bundle"
+          fi
+
+          STAGING="$(mktemp -d)"
+          trap 'rm -rf "$STAGING"' EXIT
+          mkdir -p "$STAGING/Payload"
+          cp -R "$APP" "$STAGING/Payload/$(basename "$APP")"
+          OUT_ABS="$PWD/build/KeeperDev-unsigned.ipa"
+          (
+            cd "$STAGING"
+            zip -qr "$OUT_ABS" Payload
+          )
+          echo "Created unsigned IPA: $OUT_ABS ($(du -h "$OUT_ABS" | cut -f1))"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: KeeperDev-unsigned-ipa
+          path: build/KeeperDev-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
 
       - name: Upload build log
         if: always()
