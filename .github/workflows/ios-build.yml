@@ -46,9 +46,18 @@ jobs:
             '<?xml version="1.0" encoding="UTF-8"?>' \
             '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
             '<plist version="1.0"><dict>' \
-            '<key>GOOGLE_APP_ID</key><string>1:000000000000:ios:0000000000000000</string>' \
+            '<key>API_KEY</key><string>AIzaSyDummyKeyForUnsignedCIBuild000000000</string>' \
+            '<key>GCM_SENDER_ID</key><string>100000000000</string>' \
+            '<key>PLIST_VERSION</key><string>1</string>' \
+            '<key>BUNDLE_ID</key><string>com.jbig.tonkeeper.dev</string>' \
             '<key>PROJECT_ID</key><string>keeper-ci</string>' \
             '<key>STORAGE_BUCKET</key><string>keeper-ci.appspot.com</string>' \
+            '<key>IS_ADS_ENABLED</key><false/>' \
+            '<key>IS_ANALYTICS_ENABLED</key><false/>' \
+            '<key>IS_APPINVITE_ENABLED</key><false/>' \
+            '<key>IS_GCM_ENABLED</key><false/>' \
+            '<key>IS_SIGNIN_ENABLED</key><false/>' \
+            '<key>GOOGLE_APP_ID</key><string>1:100000000000:ios:1234567890abcdef123456</string>' \
             '</dict></plist>' \
             > Keeper/Resources/Firebase/KeeperDev/GoogleService-Info.plist
 
@@ -117,7 +126,7 @@ jobs:
           trap 'rm -rf "$STAGING"' EXIT
           mkdir -p "$STAGING/Payload"
           cp -R "$APP" "$STAGING/Payload/$(basename "$APP")"
-          OUT_ABS="$PWD/build/KeeperDev-unsigned.ipa"
+          OUT_ABS="$PWD/build/Keeper-unsigned.ipa"
           (
             cd "$STAGING"
             zip -qr "$OUT_ABS" Payload
@@ -127,8 +136,8 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: KeeperDev-unsigned-ipa
-          path: build/KeeperDev-unsigned.ipa
+          name: Keeper-unsigned-ipa
+          path: build/Keeper-unsigned.ipa
           retention-days: 30
           if-no-files-found: error
 
