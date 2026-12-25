@@ -1,0 +1,7 @@
+
+#include "KeeperRelease.xcconfig"
+
+APP_NAME = Keeper UK
+
+BASE_BUNDLE_IDENTIFIER = com.jbig.tonkeeperUK
+APPSFLYER_APP_ID = REPLACE_WITH_APPSFLYER_APP_ID

@@ -1,0 +1,33 @@
+import Foundation
+import KeeperCore
+import TKUIKit
+
+extension MultichainAsset {
+    var swapDisplaySymbol: String {
+        asset.symbol.isEmpty ? asset.name : asset.symbol
+    }
+
+    var swapAvatarSource: AssetAvatarViewImageSource {
+        AssetIdResolver.imageSource(
+            for: asset.assetId,
+            imageUrl: URL(string: asset.image),
+            multichainEnabled: true
+        )
+    }
+
+    var swapNetworkTag: String? {
+        AssetIdResolver.tag(
+            for: asset.assetId,
+            multichainEnabled: true
+        )
+    }
+
+    func swapFormattedBalance(amountFormatter: AmountFormatter) -> String {
+        amountFormatter.format(
+            amount: balance,
+            fractionDigits: asset.decimals,
+            accessory: .none,
+            style: .compact
+        )
+    }
+}

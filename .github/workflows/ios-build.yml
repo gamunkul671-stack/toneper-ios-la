@@ -1,0 +1,83 @@
+name: Keeper iOS build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - larp-migration
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          for candidate in \
+            /Applications/Xcode_27.2.app/Contents/Developer \
+            /Applications/Xcode_27.1.app/Contents/Developer \
+            /Applications/Xcode_27.0.app/Contents/Developer \
+            /Applications/Xcode_26.6.app/Contents/Developer; do
+            if [[ -d "$candidate" ]]; then
+              echo "DEVELOPER_DIR=$candidate" >> "$GITHUB_ENV"
+              export DEVELOPER_DIR="$candidate"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          echo "No supported Xcode installation found" >&2
+          exit 1
+
+      - name: Provide build-only Firebase plist
+        shell: bash
+        run: |
+          mkdir -p Keeper/Resources/Firebase/KeeperDev
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0"><dict>' \
+            '<key>GOOGLE_APP_ID</key><string>1:000000000000:ios:0000000000000000</string>' \
+            '<key>PROJECT_ID</key><string>keeper-ci</string>' \
+            '<key>STORAGE_BUCKET</key><string>keeper-ci.appspot.com</string>' \
+            '</dict></plist>' \
+            > Keeper/Resources/Firebase/KeeperDev/GoogleService-Info.plist
+
+      - name: Resolve Swift packages
+        run: |
+          mkdir -p build/SourcePackages
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project Keeper.xcodeproj \
+            -scheme KeeperDev \
+            -clonedSourcePackagesDirPath "$PWD/build/SourcePackages"
+
+      - name: Build KeeperDev
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Keeper.xcodeproj \
+            -scheme KeeperDev \
+            -configuration KeeperDevDebug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$PWD/build/DerivedData" \
+            -clonedSourcePackagesDirPath "$PWD/build/SourcePackages" \
+            -disableAutomaticPackageResolution \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee build/xcodebuild.log
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keeper-ios-build-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
