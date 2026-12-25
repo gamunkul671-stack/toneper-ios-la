@@ -454,6 +454,7 @@
           "shell": "/bin/sh",
           "script": [
             "set -e",
+            "if [ -n \"${CI:-}\" ]; then exit 0; fi",
             "",
             "case \"${CONFIGURATION}\" in",
             "    *Release) ;;",
